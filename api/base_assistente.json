@@ -1,0 +1,104 @@
+{
+  "_sobre": "Única fonte do assistente e das dúvidas frequentes. Orientação geral, escrita pela equipe. PENDENTE: revisão do time (prazos e nomes de canais mudam; conferir nas páginas do Banco Central e da Febraban antes da entrega).",
+  "revisado_pela_equipe": false,
+  "fora_do_escopo": "Não sei responder isso com segurança. Fale com seu banco ou com o Procon.",
+  "itens": [
+    {
+      "id": "devolucao-pix",
+      "pergunta": "Como pedir a devolução de um Pix?",
+      "destaque": true,
+      "resposta": "Ligue para o seu banco e peça o Mecanismo Especial de Devolução, o MED. Dá para pedir pelo app, pelo chat ou pelo telefone do cartão.\n\nO banco abre uma análise e pode devolver o dinheiro se ele ainda estiver na conta de quem recebeu. Por isso a pressa importa.",
+      "fonte": "Banco Central",
+      "faq": 1
+    },
+    {
+      "id": "pix-de-volta",
+      "pergunta": "Já paguei o Pix. Consigo o dinheiro de volta?",
+      "resposta": "Pode ser possível. Fale com seu banco o quanto antes e peça a devolução por golpe, pelo Mecanismo Especial de Devolução (MED).\n\nO banco analisa o caso. Se ainda houver saldo na conta de quem recebeu, o valor pode voltar. Registre também um boletim de ocorrência.",
+      "fonte": "regras do Pix, Banco Central"
+    },
+    {
+      "id": "falar-banco",
+      "pergunta": "O que falo para o banco?",
+      "resposta": "Diga que fez um Pix (ou pagou um boleto) por causa de um golpe e que quer contestar a transação. Tenha em mãos a data, a hora, o valor e o comprovante.\n\nNo Pix, peça para abrir o Mecanismo Especial de Devolução (MED). Anote o número do protocolo e pergunte o prazo de resposta.",
+      "fonte": "regras do Pix, Banco Central"
+    },
+    {
+      "id": "boleto-falso",
+      "pergunta": "Paguei um boleto falso. E agora?",
+      "destaque": true,
+      "resposta": "Avise o seu banco o quanto antes e peça a contestação do pagamento. O boleto não tem o mesmo mecanismo de devolução do Pix, então a resposta depende da análise do banco.\n\nGuarde o boleto, o comprovante e as mensagens. Registre um boletim de ocorrência e avise a empresa verdadeira, que continua esperando o pagamento da conta real.",
+      "fonte": "orientação geral de bancos e da Febraban",
+      "faq": 2
+    },
+    {
+      "id": "boleto-ou-pix",
+      "pergunta": "E se foi um boleto?",
+      "resposta": "No boleto, o caminho é pedir a contestação do pagamento ao seu banco, o quanto antes. Não existe para o boleto o mesmo mecanismo de devolução do Pix, e a resposta depende da análise do banco.\n\nGuarde o boleto e o comprovante, registre um boletim de ocorrência e avise a empresa verdadeira.",
+      "fonte": "orientação geral de bancos e da Febraban"
+    },
+    {
+      "id": "prazo",
+      "pergunta": "Quanto tempo tenho para pedir a devolução?",
+      "resposta": "Sim, existe prazo, e ele é contado a partir da data do Pix. Como o valor só volta se ainda houver saldo na conta de quem recebeu, o melhor é pedir no mesmo dia.\n\nPergunte ao seu banco qual é o prazo que vale hoje para o seu caso e anote o protocolo.",
+      "fonte": "regras do Pix, Banco Central",
+      "faq": 3
+    },
+    {
+      "id": "banco-negou",
+      "pergunta": "O banco negou a devolução. O que faço?",
+      "resposta": "Peça a resposta por escrito, com o motivo e o protocolo. Depois, você pode reclamar na ouvidoria do banco, registrar uma reclamação no Banco Central e procurar o Procon ou o consumidor.gov.br.\n\nSe o prejuízo for alto, procure a Defensoria Pública ou um advogado.",
+      "fonte": "canais de reclamação do Banco Central e do Procon"
+    },
+    {
+      "id": "boletim",
+      "pergunta": "Preciso fazer boletim de ocorrência?",
+      "resposta": "Sim, vale fazer. O banco pode pedir o número do boletim, e ele registra o caso para a polícia investigar.\n\nA maioria dos estados tem delegacia online. Conte o que aconteceu em ordem, com datas, valores e por onde o contato chegou.",
+      "fonte": "orientação geral das Polícias Civis",
+      "faq": 5
+    },
+    {
+      "id": "provas",
+      "pergunta": "Que provas devo guardar?",
+      "resposta": "Guarde os prints das mensagens, o comprovante do Pix ou do boleto, o número ou o perfil de quem entrou em contato e o endereço do site, se houver.\n\nNão apague a conversa. Essas provas ajudam no pedido ao banco e no boletim de ocorrência.",
+      "fonte": "orientação geral de bancos e da Febraban"
+    },
+    {
+      "id": "cliquei-ou-informei",
+      "pergunta": "Cliquei no link ou informei meus dados. E agora?",
+      "resposta": "Troque as senhas das contas que você usou, começando pelo banco e pelo e-mail, e ative a verificação em duas etapas. Avise o seu banco e acompanhe o extrato nos próximos dias.\n\nSe informou um código que chegou por SMS ou WhatsApp, avise também a empresa dona do código pelo canal oficial.",
+      "fonte": "orientação geral de segurança, CERT.br"
+    },
+    {
+      "id": "processar",
+      "pergunta": "Quero processar quem me enganou. Como faço?",
+      "resposta": "Dá para entrar com uma ação, e há dois caminhos. Contra o golpista, o primeiro passo é o boletim de ocorrência: é a polícia que investiga e tenta identificar quem recebeu o dinheiro.\n\nPara tentar recuperar o valor na Justiça, procure o Juizado Especial Cível da sua cidade (causas de até 20 salários mínimos não exigem advogado) ou a Defensoria Pública, que é gratuita para quem não pode pagar. Um advogado ou a Defensoria avalia contra quem a ação deve ser, inclusive se cabe incluir o banco.",
+      "fonte": "Juizados Especiais (Lei 9.099/1995) e Defensoria Pública"
+    },
+    {
+      "id": "ajuda-processo",
+      "pergunta": "O que preciso para entrar com o processo?",
+      "resposta": "Leve o boletim de ocorrência, os prints das mensagens, o comprovante do Pix ou do boleto e o protocolo do pedido feito ao banco, com a resposta por escrito se houver.\n\nCom isso, vá ao Juizado Especial Cível ou à Defensoria Pública. Lá eles montam o pedido com você. O Escudo não escreve a ação nem substitui um advogado.",
+      "fonte": "Juizados Especiais (Lei 9.099/1995) e Defensoria Pública"
+    },
+    {
+      "id": "vencer-processo",
+      "pergunta": "Se eu guardar as provas, venço o processo?",
+      "resposta": "Não dá para garantir. As provas aumentam as chances, mas o resultado depende do caso e da decisão do juiz.\n\nO que mais ajuda: prints das mensagens, comprovante do pagamento, boletim de ocorrência e o protocolo do pedido ao banco, mostrando que você agiu rápido.",
+      "fonte": "orientação geral; o resultado depende da Justiça"
+    },
+    {
+      "id": "quanto-tempo",
+      "pergunta": "Quanto tempo demora para o dinheiro voltar?",
+      "resposta": "Não há um prazo único que eu possa garantir. Depende da análise do banco e de ainda haver saldo na conta de quem recebeu.\n\nPergunte ao seu banco o prazo de resposta ao abrir o pedido e anote o protocolo para acompanhar.",
+      "fonte": "regras do Pix, Banco Central"
+    },
+    {
+      "id": "banco-obrigado",
+      "faq": 4,
+      "pergunta": "O banco é obrigado a devolver?",
+      "resposta": "Não em todos os casos. O banco é obrigado a analisar o pedido, e a devolução depende dessa análise e de ainda haver saldo na conta de quem recebeu.\n\nSe o pedido for negado, peça o motivo por escrito e o protocolo. Com eles você pode reclamar na ouvidoria do banco, no Banco Central e no Procon.",
+      "fonte": "regras do Pix, Banco Central"
+    }
+  ]
+}
