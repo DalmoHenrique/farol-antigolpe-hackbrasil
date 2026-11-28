@@ -112,3 +112,7 @@ Python 3.12 · FastAPI · Google Cloud Run · Firebase Hosting e Authentication 
 ## Time
 
 Time **JRND**, "Tecnologia que transforma jornadas".
+
+## Licença
+
+Código aberto sob a licença [MIT](LICENSE): pode usar, copiar e modificar, desde que mantenha o aviso de copyright.
