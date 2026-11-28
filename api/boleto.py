@@ -7,10 +7,8 @@ Suporta:
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from difflib import SequenceMatcher
 
 # Fator de vencimento: base original 07/10/1997. O fator 9999 caiu em 21/02/2025 e o
 # contador reiniciou em 1000 no dia 22/02/2025 (nova base = 29/05/2022).
@@ -169,51 +167,3 @@ def formatar_cnpj(texto: str) -> str:
 
 
 # ---------------------------------------------------------------- comparação de nomes
-_SUFIXOS = {"LTDA", "SA", "S", "A", "ME", "EPP", "EIRELI", "MEI", "CIA", "COMPANHIA", "DE", "DA", "DO", "DOS", "DAS", "E"}
-
-
-def normalizar_nome(nome: str | None) -> str:
-    t = unicodedata.normalize("NFKD", nome or "").encode("ascii", "ignore").decode().upper()
-    t = re.sub(r"[^A-Z0-9 ]", " ", t)
-    return " ".join(p for p in t.split() if p not in _SUFIXOS)
-
-
-def nomes_parecidos(a: str | None, b: str | None) -> bool:
-    na, nb = normalizar_nome(a), normalizar_nome(b)
-    if not na or not nb:
-        return False
-    if na in nb or nb in na:
-        return True
-    ta, tb = set(na.split()), set(nb.split())
-    jaccard = len(ta & tb) / len(ta | tb)
-    return jaccard >= 0.5 or SequenceMatcher(None, na, nb).ratio() >= 0.75
-
-
-# ---------------------------------------------------------------- utilidades de leitura
-def parse_valor(texto: str | None) -> float | None:
-    if not texto:
-        return None
-    t = re.sub(r"[^0-9,\.]", "", texto)
-    if not t:
-        return None
-    if "," in t:
-        t = t.replace(".", "").replace(",", ".")
-    try:
-        return round(float(t), 2)
-    except ValueError:
-        return None
-
-
-def parse_data(texto: str | None) -> date | None:
-    m = re.search(r"(\d{2})/(\d{2})/(\d{4})", texto or "")
-    if not m:
-        return None
-    try:
-        return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
-    except ValueError:
-        return None
-
-
-def codigo_banco_impresso(texto: str | None) -> str | None:
-    m = re.search(r"(\d{3})", texto or "")
-    return m.group(1) if m else None

@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from boleto import cnpj_valido, decodificar, nomes_parecidos, parse_data, parse_valor  # noqa: E402
+from boleto import cnpj_valido, decodificar  # noqa: E402
 from gerar_boletos import montar_linha  # noqa: E402
 
 
@@ -48,13 +48,3 @@ def test_cnpj():
     assert cnpj_valido("02.558.157/0001-62")  # Telefônica
     assert not cnpj_valido("12.345.678/0001-00")
     assert not cnpj_valido("11.111.111/1111-11")
-
-
-def test_nomes():
-    assert nomes_parecidos("TELEFONICA BRASIL S.A.", "Telefônica Brasil SA")
-    assert not nomes_parecidos("TELEFONICA BRASIL S.A.", "JOAO DA SILVA PAGAMENTOS")
-
-
-def test_parse():
-    assert parse_valor("R$ 1.590,00") == 1590.00
-    assert parse_data("Vencimento 30/11/2026") == date(2026, 11, 30)

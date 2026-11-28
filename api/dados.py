@@ -9,7 +9,6 @@ import hashlib
 import json
 import logging
 import os
-import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -24,7 +23,6 @@ _memoria: dict[str, dict[str, dict]] = {
     nome: {d["id"]: {k: v for k, v in d.items() if k != "id"} for d in BASE_INICIAL[nome]}
     for nome in ("sites_oficiais", "golpes_confirmados", "relatos", "pedidos_revisao")
 }
-_cache_oficiais: tuple[float, list[dict]] | None = None
 
 
 def _firestore():
@@ -52,19 +50,6 @@ def _todos(colecao: str) -> list[dict]:
     if db is None:
         return [{"id": i, **d} for i, d in _memoria[colecao].items()]
     return [{"id": doc.id, **doc.to_dict()} for doc in db.collection(colecao).stream()]
-
-
-def sites_oficiais() -> list[dict]:
-    global _cache_oficiais
-    if _cache_oficiais and time.monotonic() - _cache_oficiais[0] < 600:
-        return _cache_oficiais[1]
-    try:
-        lista = _todos("sites_oficiais") or BASE_INICIAL["sites_oficiais"]
-    except Exception:  # noqa: BLE001
-        log.exception("falha ao ler sites oficiais")
-        lista = BASE_INICIAL["sites_oficiais"]
-    _cache_oficiais = (time.monotonic(), lista)
-    return lista
 
 
 def golpe_confirmado(indicadores: list[str]) -> dict | None:
