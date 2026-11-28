@@ -137,13 +137,13 @@ def decodificar(codigo: str | None) -> PixCodigo:
     return pix
 
 
-def montar(chave: str, nome: str, cidade: str, valor: float | None = None, txid: str = "***", dinamico: bool = False) -> str:
+def montar(chave: str, nome: str, cidade: str, valor: float | None = None, txid: str = "***", dinamico: bool = False, url: str = "") -> str:
     """Gera um Pix copia e cola estático. Usado só para criar exemplos fictícios de teste."""
     def campo(tag: str, valor_campo: str) -> str:
         return f"{tag}{len(valor_campo):02d}{valor_campo}"
 
-    conta = campo("00", GUI_PIX) + campo("01", chave)
-    corpo = campo("00", "01") + (campo("01", "12") if dinamico else "") + campo("26", conta) + campo("52", "0000") + campo("53", "986")
+    conta = campo("00", GUI_PIX) + (campo("25", url) if url else campo("01", chave))
+    corpo = campo("00", "01") + (campo("01", "12") if dinamico or url else "") + campo("26", conta) + campo("52", "0000") + campo("53", "986")
     if valor is not None:
         corpo += campo("54", f"{valor:.2f}")
     corpo += campo("58", "BR") + campo("59", nome[:25]) + campo("60", cidade[:15])
