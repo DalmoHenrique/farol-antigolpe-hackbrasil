@@ -1,0 +1,65 @@
+name: Deploy do site
+
+# Publica a pasta public/ no Firebase Hosting quando o site muda na main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "firebase.json"
+      - ".firebaserc"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Publica no Firebase Hosting
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Deploy
+        run: |
+          npx --yes firebase-tools@15.36.0 deploy \
+            --only hosting \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --non-interactive \
+            --message "commit ${GITHUB_SHA::7}"
+
+      # Baixa cada arquivo do ar e compara com o do repositório.
+      # Se algum byte for diferente, o workflow falha.
+      - name: Confere os arquivos publicados
+        run: |
+          base="https://${{ vars.GCP_PROJECT_ID }}.web.app"
+          falhas=0
+          cd public
+          while IFS= read -r f; do
+            p="${f#./}"
+            local_hash=$(sha256sum "$f" | cut -c1-64)
+            no_ar=$(curl -s --compressed --retry 3 "$base/$p" | sha256sum | cut -c1-64)
+            if [ "$local_hash" != "$no_ar" ]; then
+              echo "::error::diferente no ar: $p"
+              falhas=$((falhas+1))
+            fi
+          done < <(find . -type f | sort)
+          echo "arquivos com diferença: $falhas"
+          [ "$falhas" -eq 0 ]
