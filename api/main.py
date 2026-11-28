@@ -1,4 +1,4 @@
-"""API do Escudo: confere cobranças (Pix, boleto, link, mensagem), responde dúvidas e recebe relatos."""
+"""API do farol antigolpe: confere cobranças (Pix e boleto), responde dúvidas e recebe relatos."""
 from __future__ import annotations
 
 import asyncio
@@ -8,7 +8,6 @@ import os
 import re
 import time
 from collections import defaultdict, deque
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
 
@@ -17,21 +16,16 @@ from pydantic import BaseModel, Field
 
 import conferencia
 import dados
-import escudo
 import ia
-import leitura
 import pix as pixlib
 import voz
-from analise import analisar
-from boleto import decodificar, so_digitos
+from boleto import so_digitos
+from consultas import consultar_cnpj
 from privacidade import mascarar
 
-log = logging.getLogger("escudo")
-app = FastAPI(title="Escudo", docs_url=None, redoc_url=None)
+log = logging.getLogger("farol")
+app = FastAPI(title="farol antigolpe", docs_url=None, redoc_url=None)
 
-TIPOS = {"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"}
-TAMANHO_MAX = 8 * 1024 * 1024
-ORCAMENTO_RELEITURA_S = 10  # só relê se a primeira leitura terminou rápido
 PROJETO = os.environ.get("GOOGLE_CLOUD_PROJECT", "project-5ad7775d-4962-452d-a49")
 REVISORES = {e.strip().lower() for e in os.environ.get("ESCUDO_REVISORES", "").split(",") if e.strip()}
 BASE = json.loads((Path(__file__).parent / "base_assistente.json").read_text(encoding="utf-8"))
@@ -110,159 +104,6 @@ def evento(e: Evento) -> dict:
     """Contagem anônima para as métricas do painel (sem dado da pessoa)."""
     dados.contar(compartilhamentos=1)
     return {"ok": True}
-
-
-# ---------------------------------------------------------------- conferir (versão anterior, Escudo)
-@app.post("/api/preparar", dependencies=[Depends(limite(40))])
-async def preparar(pedido: escudo.Pedido) -> dict:
-    """Mostra o que será conferido, antes da análise. Nada é guardado."""
-    p = escudo.preparar(pedido)
-    empresa = (pedido.empresa or "").strip()
-    if not empresa and p["texto"]:
-        empresa = (await escudo.ler_texto(p["texto"]))["empresa"]
-    return {"empresa": empresa, "pix": bool(p["pix"]), "linha": bool(p["linha"]),
-            "cnpjs": p["cnpjs"], "links": p["links"]}
-
-
-@app.post("/api/analisar", dependencies=[Depends(limite(30))])
-async def analisar_rota(pedido: escudo.Pedido) -> dict:
-    return await escudo.analisar_pedido(pedido)
-
-
-def _valida(linha: str | None) -> bool:
-    return bool(so_digitos(linha)) and decodificar(linha).valido
-
-
-def _seguro(func, *args, padrao=None):
-    try:
-        return func(*args)
-    except Exception:  # noqa: BLE001
-        log.exception("falha em %s", getattr(func, "__name__", func))
-        return padrao
-
-
-def _ler_documento(conteudo: bytes, mime: str) -> tuple[dict, str | None, str | None, list[str], list[str]]:
-    """Retorna (extraido pela IA, barras, linha_impressa, fontes usadas, QR Codes). Roda em thread.
-
-    Barras, QR, texto do PDF e IA rodam em paralelo. Se a IA falhar ou demorar, segue com o que
-    foi lido de forma determinística; só falha se nada puder ser lido.
-    """
-    fontes: list[str] = []
-    inicio = time.monotonic()
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        f_ia = pool.submit(_seguro, ia.extrair, conteudo, mime)
-        f_barras = pool.submit(_seguro, leitura.ler_codigos_barras, conteudo, mime, padrao=[])
-        f_qr = pool.submit(_seguro, leitura.ler_qr, conteudo, mime, padrao=[])
-        f_texto = pool.submit(_seguro, leitura.ler_linhas_texto_pdf, conteudo, padrao=[]) \
-            if mime == "application/pdf" else None
-        codigos = f_barras.result()
-        qrs = f_qr.result()
-        linhas_texto = f_texto.result() if f_texto else []
-        extraido = f_ia.result()
-
-    barras = next((c for c in codigos if _valida(c)), None)
-    if barras:
-        fontes.append("código de barras")
-    linha_texto = next((l for l in linhas_texto if _valida(l)), None)
-    if linha_texto:
-        fontes.append("texto do PDF")
-
-    if extraido is None:
-        if not barras and not linha_texto and not qrs:
-            raise RuntimeError("nenhuma fonte de leitura disponível")
-        extraido = {"falha_leitura": True, "e_boleto": bool(barras or linha_texto)}
-    else:
-        fontes.append("leitura por IA")
-    linha_ia = so_digitos(extraido.get("linha_digitavel"))
-
-    # Sem fonte determinística e a leitura da IA não fecha os dígitos: tenta reler (até 2x),
-    # respeitando o orçamento de tempo (o Firebase Hosting corta a requisição em 60 s)
-    if extraido.get("e_boleto") and not barras and not linha_texto and linha_ia and not _valida(linha_ia):
-        for _ in range(2):
-            if time.monotonic() - inicio > ORCAMENTO_RELEITURA_S:
-                break
-            nova = so_digitos(_seguro(ia.reler_linha, conteudo, mime, padrao=""))
-            if _valida(nova):
-                linha_ia = nova
-                extraido["linha_digitavel"] = nova
-                fontes.append("releitura por IA")
-                break
-
-    return extraido, barras, (linha_texto or linha_ia or None), fontes, qrs
-
-
-async def _ler_envio(arquivo: UploadFile) -> tuple[bytes, str]:
-    mime = (arquivo.content_type or "").lower()
-    if mime == "image/jpg":
-        mime = "image/jpeg"
-    if mime not in TIPOS:
-        raise HTTPException(415, "Formato não suportado. Envie JPG, PNG, WEBP, HEIC ou PDF.")
-    conteudo = await arquivo.read(TAMANHO_MAX + 1)  # processado só em memória; nada é gravado
-    if len(conteudo) > TAMANHO_MAX:
-        raise HTTPException(413, "Arquivo maior que 8 MB.")
-    return conteudo, mime
-
-
-@app.post("/api/analisar-arquivo", dependencies=[Depends(limite(15))])
-async def analisar_arquivo(
-    arquivo: UploadFile = File(...),
-    pedido: str = Form(default="pagar"),
-    consentimento: str = Form(default=""),
-) -> dict:
-    """Plano B da leitura no celular: a pessoa autoriza o envio do arquivo, que é lido em memória e descartado."""
-    if consentimento != "sim":
-        raise HTTPException(400, "É preciso autorizar o envio do arquivo para a leitura.")
-    if pedido not in ("pagar", "link", "dados"):
-        pedido = "pagar"
-    conteudo, mime = await _ler_envio(arquivo)
-    try:
-        extraido, barras, linha_impressa, _fontes, qrs = await asyncio.to_thread(_ler_documento, conteudo, mime)
-        codigo_pix = next((q for q in map(pixlib.achar_no_texto, qrs) if q), None)
-        e_boleto = bool(barras) or (bool(extraido.get("e_boleto")) and not codigo_pix)
-        if e_boleto:
-            antigo = await analisar(extraido, None, None, barras=barras, linha_impressa=linha_impressa)
-            resultado = escudo.resultado_de_boleto(antigo, pedido)
-        else:
-            texto = await asyncio.to_thread(_seguro, ia.transcrever, conteudo, mime, padrao="")
-            if not texto and not codigo_pix:
-                raise RuntimeError("nada lido")
-            resultado = await escudo.analisar_pedido(escudo.Pedido(pedido=pedido, pix=codigo_pix, texto=mascarar(texto)))
-    except HTTPException:
-        raise
-    except Exception:  # noqa: BLE001
-        log.exception("falha na leitura do arquivo")
-        raise HTTPException(502, "Não consegui ler o arquivo agora. Tente de novo ou cole o código.")
-    finally:
-        del conteudo
-    resultado["lido"] = "servidor"
-    return resultado
-
-
-@app.post("/api/boleto/analisar", dependencies=[Depends(limite(15))])
-async def analisar_boleto(
-    arquivo: UploadFile | None = File(default=None),
-    linha_digitavel: str | None = Form(default=None),
-    recebedor_app: str | None = Form(default=None),
-) -> dict:
-    """Rota da primeira versão (analisador de boleto), mantida por compatibilidade."""
-    if arquivo is None and not (linha_digitavel or "").strip():
-        raise HTTPException(400, "Envie a foto/PDF do boleto ou digite a linha digitável.")
-    extraido: dict = {}
-    barras = linha_impressa = None
-    fontes: list[str] = []
-    if arquivo is not None:
-        conteudo, mime = await _ler_envio(arquivo)
-        try:
-            extraido, barras, linha_impressa, fontes, _ = await asyncio.to_thread(_ler_documento, conteudo, mime)
-        except Exception:  # noqa: BLE001
-            log.exception("falha na leitura do documento")
-            raise HTTPException(502, "Não consegui ler o documento agora. Tente de novo ou digite a linha digitável.")
-        finally:
-            del conteudo
-    resultado = await analisar(extraido, linha_digitavel, recebedor_app, barras=barras, linha_impressa=linha_impressa)
-    resultado["explicacao"] = ia.explicacao_padrao(resultado)
-    resultado["fontes"] = fontes
-    return resultado
 
 
 # ---------------------------------------------------------------- o que fazer agora
@@ -410,7 +251,6 @@ def painel_decidir(ident: str, d: Decisao, email: str = Depends(revisor)) -> dic
 async def painel_cnpj(cnpj: str, email: str = Depends(revisor)) -> dict:
     """Dados públicos do CNPJ (Receita Federal, via BrasilAPI) para a análise do relato."""
     import httpx
-    from analise import consultar_cnpj
     async with httpx.AsyncClient(timeout=8, headers={"User-Agent": "farol-antigolpe/1.0"}) as client:
         estado, emp = await consultar_cnpj(client, so_digitos(cnpj))
     if estado != "ok":

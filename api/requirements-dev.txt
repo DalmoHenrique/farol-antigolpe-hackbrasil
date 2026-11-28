@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest
-qrcode  # usado pelos scripts que geram as amostras em tests/
+pillow>=10.4  # usado pelos scripts que geram as amostras em tests/
+qrcode

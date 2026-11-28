@@ -7,6 +7,3 @@ google-cloud-firestore>=2.19
 google-auth>=2.35
 requests>=2.32
 pydantic>=2.9
-zxing-cpp>=2.2
-pypdfium2>=4.30
-pillow>=10.4
