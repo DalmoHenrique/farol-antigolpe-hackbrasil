@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 import dados
 import pix as pixlib
-from analise import consultar_banco, consultar_cnpj, parse_data_iso
+from consultas import consultar_banco, consultar_cnpj, parse_data_iso
 from boleto import decodificar, formatar_cnpj, so_digitos
 from privacidade import RE_LINHA, RE_NUMERAO, mascarar
 
