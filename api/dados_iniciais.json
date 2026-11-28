@@ -1,0 +1,236 @@
+{
+  "_sobre": "Base inicial montada pela equipe. Tudo marcado como 'ficticio' é dado de demonstração (regulamento, item 6.9): a 'Energia Sul' não existe e os códigos foram montados para o teste.",
+  "sites_oficiais": [
+    {
+      "id": "energia-sul",
+      "empresa": "Energia Sul",
+      "nomes": [
+        "Energia Sul"
+      ],
+      "dominios": [
+        "energiasul.example"
+      ],
+      "ficticio": true
+    },
+    {
+      "id": "correios",
+      "artigo": "os",
+      "empresa": "Correios",
+      "nomes": [
+        "Correios"
+      ],
+      "dominios": [
+        "correios.com.br"
+      ]
+    },
+    {
+      "id": "gov-br",
+      "artigo": "o",
+      "empresa": "Governo Federal",
+      "nomes": [
+        "gov.br",
+        "Receita Federal",
+        "INSS",
+        "Detran"
+      ],
+      "dominios": [
+        "gov.br"
+      ]
+    },
+    {
+      "id": "enel",
+      "empresa": "Enel",
+      "nomes": [
+        "Enel"
+      ],
+      "dominios": [
+        "enel.com.br",
+        "enel.com"
+      ]
+    },
+    {
+      "id": "cpfl",
+      "empresa": "CPFL",
+      "nomes": [
+        "CPFL"
+      ],
+      "dominios": [
+        "cpfl.com.br"
+      ]
+    },
+    {
+      "id": "sabesp",
+      "empresa": "Sabesp",
+      "nomes": [
+        "Sabesp"
+      ],
+      "dominios": [
+        "sabesp.com.br"
+      ]
+    },
+    {
+      "id": "nubank",
+      "artigo": "o",
+      "empresa": "Nubank",
+      "nomes": [
+        "Nubank"
+      ],
+      "dominios": [
+        "nubank.com.br",
+        "nu.com.br"
+      ]
+    },
+    {
+      "id": "itau",
+      "artigo": "o",
+      "empresa": "Itaú",
+      "nomes": [
+        "Itau",
+        "Itaú"
+      ],
+      "dominios": [
+        "itau.com.br"
+      ]
+    },
+    {
+      "id": "bradesco",
+      "artigo": "o",
+      "empresa": "Bradesco",
+      "nomes": [
+        "Bradesco"
+      ],
+      "dominios": [
+        "bradesco.com.br",
+        "banco.bradesco"
+      ]
+    },
+    {
+      "id": "banco-do-brasil",
+      "artigo": "o",
+      "empresa": "Banco do Brasil",
+      "nomes": [
+        "Banco do Brasil"
+      ],
+      "dominios": [
+        "bb.com.br"
+      ]
+    },
+    {
+      "id": "caixa",
+      "empresa": "Caixa",
+      "nomes": [
+        "Caixa Econômica",
+        "Caixa Economica"
+      ],
+      "dominios": [
+        "caixa.gov.br"
+      ]
+    },
+    {
+      "id": "santander",
+      "artigo": "o",
+      "empresa": "Santander",
+      "nomes": [
+        "Santander"
+      ],
+      "dominios": [
+        "santander.com.br"
+      ]
+    },
+    {
+      "id": "mercado-livre",
+      "artigo": "o",
+      "empresa": "Mercado Livre",
+      "nomes": [
+        "Mercado Livre",
+        "Mercado Pago"
+      ],
+      "dominios": [
+        "mercadolivre.com.br",
+        "mercadolibre.com",
+        "mercadopago.com.br"
+      ]
+    },
+    {
+      "id": "vivo",
+      "empresa": "Vivo",
+      "nomes": [
+        "Vivo"
+      ],
+      "dominios": [
+        "vivo.com.br"
+      ]
+    },
+    {
+      "id": "claro",
+      "empresa": "Claro",
+      "nomes": [
+        "Claro"
+      ],
+      "dominios": [
+        "claro.com.br"
+      ]
+    },
+    {
+      "id": "tim",
+      "empresa": "TIM",
+      "nomes": [
+        "TIM"
+      ],
+      "dominios": [
+        "tim.com.br"
+      ]
+    }
+  ],
+  "golpes_confirmados": [
+    {
+      "id": "demo-energia-sul",
+      "ficticio": true,
+      "empresa": "Energia Sul",
+      "tipo": "Boleto de arrecadação",
+      "tipo_cobranca": "luz",
+      "destino": "Boleto de telefone, convênio 0123",
+      "indicadores": [
+        "arrec:4-0123"
+      ],
+      "evidencia": "Caso fictício de demonstração: boleto que se diz conta de luz, com código de outro setor e valor dez vezes maior.",
+      "revisor": "equipe (demonstração)"
+    }
+  ],
+  "relatos": [
+    {
+      "id": "demo-relato-pix",
+      "ficticio": true,
+      "status": "em_analise",
+      "pedido": "pagar",
+      "empresa": "",
+      "destino": "Chave CPF ***.444.777-**",
+      "tipo": "Pix",
+      "tipo_cobranca": "luz",
+      "canal": "whatsapp",
+      "indicadores": [
+        "pix:demonstracao"
+      ],
+      "sinais": [
+        "Quem recebe: Você informou uma conta de luz. O código manda o dinheiro para uma chave de CPF, de pessoa.",
+        "Como o código foi criado: O código foi montado à mão. Cobranças de empresa costumam ser geradas pelo sistema delas."
+      ],
+      "relato": ""
+    }
+  ],
+  "pedidos_revisao": [
+    {
+      "id": "demo-revisao-energia-sul",
+      "ficticio": true,
+      "status": "pendente",
+      "empresa": "ENERGIA SUL LTDA",
+      "cnpj": "11.222.333/0001-44",
+      "email": "contato@energiasul.example",
+      "dominio_confere": true,
+      "texto": "Nossos boletos são emitidos por uma processadora de pagamentos e o nome que aparece não é o nosso. Isso vem gerando alertas em cobranças verdadeiras. (pedido fictício de demonstração)",
+      "indicadores": [
+        "cnpj:11222333000144"
+      ]
+    }
+  ]
+}
