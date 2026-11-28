@@ -89,11 +89,6 @@ def limpar(texto: str | None) -> str:
     return re.sub(r"[\r\n\t]+", "", (texto or "").strip())
 
 
-def achar_no_texto(texto: str | None) -> str | None:
-    m = RE_PIX.search(texto or "")
-    return limpar(m.group()) if m else None
-
-
 def decodificar(codigo: str | None) -> PixCodigo:
     c = limpar(codigo)
     pix = PixCodigo()

@@ -44,13 +44,13 @@ dados pessoais escondidos no aparelho
         ▼
 Firebase Hosting ──────────────────────▶  Cloud Run: boleto-api (FastAPI)
                                             ├─ conferência por regras (Pix e boleto)
-                                            ├─ Gemini: lê a imagem e explica o resultado
+                                            ├─ Gemini: assistente por texto e voz
                                             ├─ Text-to-Speech: "ouvir resposta"
                                             └─ Firestore: relatos, casos e métricas
 ```
 
-- A **leitura do print** acontece no aparelho da pessoa, sempre que possível.
-- A **IA não decide o risco.** O Gemini só lê o documento e escreve a explicação. Quem decide são as regras em `api/conferencia.py`, que têm teste automático.
+- A **leitura do print** acontece toda no aparelho da pessoa: a imagem não sai do celular. Para a API vão só o texto lido e os códigos.
+- A **IA não confere cobranças.** Quem decide são as regras em `api/conferencia.py`, que têm teste automático. O Gemini fica só no assistente, que tira dúvidas sobre golpes.
 - **Privacidade:** CPF, telefone e e-mail são escondidos antes de qualquer envio, e a API repete essa limpeza. O áudio do assistente não é guardado.
 
 ## Estrutura
@@ -59,7 +59,8 @@ Firebase Hosting ─────────────────────
 api/                 back-end (FastAPI, Cloud Run)
   conferencia.py     motor de conferência do Pix e do boleto
   pix.py, boleto.py  leitura dos códigos, sem IA
-  ia.py, voz.py      Gemini e Text-to-Speech
+  consultas.py       CNPJ e bancos na BrasilAPI
+  ia.py, voz.py      assistente (Gemini) e Text-to-Speech
   main.py            rotas da API
   tests/             testes e amostras fictícias
 public/              site (Firebase Hosting)
