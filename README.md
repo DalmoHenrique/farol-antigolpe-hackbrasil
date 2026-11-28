@@ -78,7 +78,7 @@ infra/               Terraform do acesso do GitHub ao Google Cloud
 
 ```bash
 cd api
-pip install -r requirements.txt pytest
+pip install -r requirements-dev.txt
 ESCUDO_FIRESTORE=0 python -m pytest tests -q       # testes, com dados em memória
 uvicorn main:app --reload --port 8080               # precisa de credenciais do Google Cloud
 ```

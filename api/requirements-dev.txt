@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest
+qrcode  # usado pelos scripts que geram as amostras em tests/
