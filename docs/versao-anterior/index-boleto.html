@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JRND · Posso pagar este boleto?</title>
+  <meta name="description" content="JRND: tecnologia que transforma jornadas. Envie a foto ou o PDF do boleto e veja se há sinais de golpe antes de pagar.">
+  <meta name="theme-color" content="#0E0719">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/icon-192.png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="JRND">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* Identidade JRND: violeta #7C41F5 · lavanda #CFA8FB · off-white #F8F3F0 · escuro #140A23 */
+    :root {
+      --bg: #0E0719; --card: #140A23; --card2: #1B1030; --line: rgba(207,168,251,.14);
+      --text: #F8F3F0; --muted: #B4A7C8; --accent: #7C41F5; --accent2: #CFA8FB;
+      --verde: #22c55e; --amarelo: #f59e0b; --vermelho: #ef4444; --cinza: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    body {
+      min-height: 100dvh; padding: 24px 16px 40px;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text);
+      background:
+        radial-gradient(640px 420px at 10% -5%, rgba(124,65,245,.22), transparent 60%),
+        radial-gradient(520px 420px at 95% 105%, rgba(207,168,251,.10), transparent 60%), var(--bg);
+    }
+    main { max-width: 560px; margin: 0 auto; display: grid; gap: 16px; }
+    header { text-align: center; padding: 8px 0 4px; }
+    .marca { display: block; height: 46px; width: auto; margin: 0 auto; }
+    .slogan { margin-top: 10px; font-size: 14px; color: var(--muted); letter-spacing: .01em; }
+    .slogan strong { color: var(--accent2); font-weight: 600; }
+    h1 { margin-top: 22px; font-size: clamp(26px, 6vw, 34px); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
+    header p { margin-top: 8px; color: var(--muted); line-height: 1.5; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+
+    .drop { display: grid; place-items: center; gap: 8px; text-align: center; padding: 28px 16px; cursor: pointer;
+      border: 2px dashed rgba(207,168,251,.40); border-radius: 16px; background: var(--card2); transition: .2s; }
+    .drop:hover, .drop.over { border-color: var(--accent); background: rgba(124,65,245,.10); }
+    .drop .ico { font-size: 34px; }
+    .drop strong { font-size: 16px; }
+    .drop span { color: var(--muted); font-size: 14px; }
+    .arquivo { display: none; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); }
+    .arquivo.on { display: flex; }
+    .arquivo img, .arquivo .pdf { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--card);
+      display: grid; place-items: center; font-weight: 700; font-size: 13px; color: var(--accent2); flex: none; }
+    .arquivo .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .arquivo button { background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; padding: 4px 8px; }
+
+    details { margin-top: 14px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); }
+    summary { cursor: pointer; padding: 14px 16px; color: var(--muted); font-size: 14px; list-style: none; }
+    summary::before { content: "＋ "; color: var(--accent2); }
+    details[open] summary::before { content: "－ "; }
+    .campos { display: grid; gap: 14px; padding: 0 16px 16px; }
+    label { display: grid; gap: 6px; font-size: 14px; }
+    label small { color: var(--muted); line-height: 1.4; }
+    input[type=text] { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--text); font-size: 16px; font-family: inherit; }
+    input[type=text]:focus { outline: 2px solid var(--accent2); outline-offset: 1px; }
+
+    .btn { width: 100%; margin-top: 16px; padding: 15px; border: 0; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer;
+      font-family: inherit; color: #F8F3F0; background: var(--accent); box-shadow: 0 10px 30px rgba(124,65,245,.35); transition: .2s; }
+    .btn:hover:not(:disabled) { background: #8A55F7; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
+    .btn.sec { background: var(--card2); color: var(--text); border: 1px solid var(--line); font-weight: 600; }
+
+    .carregando { display: none; text-align: center; color: var(--muted); padding: 28px 8px; }
+    .carregando.on { display: block; }
+    .spin { width: 40px; height: 40px; margin: 0 auto 14px; border-radius: 50%; border: 4px solid rgba(255,255,255,.1);
+      border-top-color: var(--accent); animation: girar 0.9s linear infinite; }
+    @keyframes girar { to { transform: rotate(360deg); } }
+
+    #resultado { display: none; }
+    #resultado.on { display: grid; gap: 16px; animation: subir .4s ease-out; }
+    @keyframes subir { from { opacity: 0; transform: translateY(12px); } }
+    .veredito { border-radius: 20px; padding: 22px 20px; border: 1px solid var(--line); }
+    .veredito .topo { display: flex; align-items: center; gap: 12px; }
+    .veredito .emoji { font-size: 34px; }
+    .veredito h2 { font-size: 22px; }
+    .veredito p { margin-top: 12px; line-height: 1.55; }
+    .v-verde { background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.4); }
+    .v-amarelo { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.45); }
+    .v-vermelho { background: rgba(239,68,68,.14); border-color: rgba(239,68,68,.5); }
+    .v-indefinido { background: rgba(148,163,184,.12); border-color: rgba(148,163,184,.4); }
+
+    .checks h3, .dados h3 { font-size: 15px; color: var(--muted); font-weight: 600; margin-bottom: 10px; }
+    .check { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .check:first-of-type { border-top: 0; }
+    .check .st { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; }
+    .st.ok { background: rgba(34,197,94,.15); } .st.alerta { background: rgba(245,158,11,.15); }
+    .st.critico { background: rgba(239,68,68,.18); } .st.info { background: rgba(148,163,184,.15); }
+    .check b { display: block; font-size: 14px; }
+    .check span { display: block; margin-top: 3px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 14px; }
+    dt { color: var(--muted); } dd { overflow-wrap: anywhere; }
+    .aviso { color: var(--muted); font-size: 12px; text-align: center; line-height: 1.5; }
+    .erro { display: none; padding: 14px; border-radius: 14px; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.4); }
+    .erro.on { display: block; }
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <img class="marca" src="/brand/jrnd-lockup.svg" alt="JRND">
+    <p class="slogan">Tecnologia que transforma <strong>jornadas.</strong></p>
+    <h1>Posso pagar este boleto?</h1>
+    <p>Envie a foto ou o PDF do boleto. Conferimos banco, valor, código de barras e a empresa que vai receber.</p>
+  </header>
+
+  <section class="card" id="formulario">
+    <label class="drop" id="drop" for="arquivo">
+      <span class="ico">📄</span>
+      <strong>Toque para enviar a foto ou o PDF</strong>
+      <span>JPG, PNG, WEBP, HEIC ou PDF · até 8 MB</span>
+    </label>
+    <input type="file" id="arquivo" accept="image/*,application/pdf" hidden>
+
+    <div class="arquivo" id="arquivoInfo">
+      <div id="thumb"></div>
+      <div class="nome" id="arquivoNome"></div>
+      <button type="button" id="remover" aria-label="Remover arquivo">×</button>
+    </div>
+
+    <details>
+      <summary>Opcional: informações extras</summary>
+      <div class="campos">
+        <label>Recebedor que o app do banco mostrou
+          <input type="text" id="recebedor" placeholder="Nome ou CNPJ" autocomplete="off">
+          <small>Antes de confirmar o pagamento, o app do banco mostra quem vai receber. Cole aqui: é a checagem mais forte contra boleto adulterado.</small>
+        </label>
+        <label>Linha digitável
+          <input type="text" id="linha" placeholder="23790.00000 00000.000000 ..." inputmode="numeric" autocomplete="off">
+          <small>Use se a foto estiver ruim ou se quiser analisar sem enviar arquivo.</small>
+        </label>
+      </div>
+    </details>
+
+    <button class="btn" id="analisar" disabled>Analisar boleto</button>
+  </section>
+
+  <section class="card carregando" id="carregando">
+    <div class="spin"></div>
+    Analisando o boleto… leva uns 10 segundos.
+  </section>
+
+  <div class="erro" id="erro"></div>
+
+  <section id="resultado">
+    <div class="veredito" id="veredito">
+      <div class="topo"><span class="emoji" id="vEmoji"></span><h2 id="vTitulo"></h2></div>
+      <p id="vTexto"></p>
+    </div>
+    <div class="card checks"><h3>O que conferimos</h3><div id="lista"></div></div>
+    <div class="card dados"><h3>Dados do boleto</h3><dl id="dados"></dl></div>
+    <p class="aviso" id="aviso"></p>
+    <button class="btn sec" id="novo">Analisar outro boleto</button>
+  </section>
+
+  <footer>JRND · Hack Brasil 2026 · Trilha Cibersegurança</footer>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const input = $("arquivo"), drop = $("drop"), btn = $("analisar");
+  let arquivo = null;
+
+  function atualizarBotao() {
+    btn.disabled = !arquivo && $("linha").value.replace(/\D/g, "").length < 44;
+  }
+
+  function escolher(f) {
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { mostrarErro("O arquivo tem mais de 8 MB."); return; }
+    arquivo = f;
+    $("arquivoNome").textContent = f.name;
+    const thumb = $("thumb");
+    thumb.replaceChildren();
+    if (f.type.startsWith("image/")) {
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(f); img.alt = "";
+      thumb.appendChild(img);
+    } else {
+      const d = document.createElement("div"); d.className = "pdf"; d.textContent = "PDF"; thumb.appendChild(d);
+    }
+    drop.style.display = "none";
+    $("arquivoInfo").classList.add("on");
+    atualizarBotao();
+  }
+
+  input.addEventListener("change", () => escolher(input.files[0]));
+  ["dragenter", "dragover"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", (ev) => escolher(ev.dataTransfer.files[0]));
+  $("remover").addEventListener("click", () => {
+    arquivo = null; input.value = "";
+    $("arquivoInfo").classList.remove("on"); drop.style.display = "";
+    atualizarBotao();
+  });
+  $("linha").addEventListener("input", atualizarBotao);
+
+  function mostrarErro(msg) { const e = $("erro"); e.textContent = msg; e.classList.add("on"); }
+
+  const ICONES = { ok: "✅", alerta: "⚠️", critico: "⛔", info: "ℹ️" };
+  const VEREDITOS = { verde: "🟢", amarelo: "🟡", vermelho: "🔴", indefinido: "⚪" };
+  const brl = (v) => v == null ? null : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  function renderizar(r) {
+    $("veredito").className = "veredito v-" + r.veredito;
+    $("vEmoji").textContent = VEREDITOS[r.veredito] || "⚪";
+    $("vTitulo").textContent = r.titulo;
+    $("vTexto").textContent = r.explicacao || "";
+
+    const lista = $("lista"); lista.replaceChildren();
+    const ORDEM = { critico: 0, alerta: 1, ok: 2, info: 3 };
+    [...(r.checagens || [])].sort((a, b) => (ORDEM[a.status] ?? 9) - (ORDEM[b.status] ?? 9)).forEach((c) => {
+      const el = document.createElement("div"); el.className = "check";
+      const st = document.createElement("div"); st.className = "st " + c.status; st.textContent = ICONES[c.status] || "•";
+      const tx = document.createElement("div");
+      const b = document.createElement("b"); b.textContent = c.titulo;
+      const s = document.createElement("span"); s.textContent = c.detalhe;
+      tx.append(b, s); el.append(st, tx); lista.appendChild(el);
+    });
+    if (!lista.children.length) lista.textContent = "Nenhuma checagem foi possível.";
+
+    const d = r.dados || {}, ex = d.extraido || {}, dec = d.decodificado || {}, emp = d.empresa || {}, bb = d.banco_barras || {};
+    const linhas = [
+      ["Banco no boleto", [ex.banco_nome_impresso, ex.banco_codigo_impresso].filter(Boolean).join(" · ")],
+      ["Banco no código", bb.nome ? `${bb.nome} (${bb.codigo})` : null],
+      ["Beneficiário", ex.beneficiario_nome],
+      ["CNPJ", emp.cnpj || ex.beneficiario_documento],
+      ["Empresa na Receita", emp.razao_social ? `${emp.razao_social} · ${emp.situacao || ""}` : null],
+      ["Aberta em", emp.inicio_atividade ? new Date(emp.inicio_atividade + "T12:00").toLocaleDateString("pt-BR") : null],
+      ["Valor impresso", ex.valor_documento],
+      ["Valor no código", brl(dec.valor)],
+      ["Vencimento", ex.vencimento || (dec.vencimento ? new Date(dec.vencimento + "T12:00").toLocaleDateString("pt-BR") : null)],
+      ["Lido por", (r.fontes || []).join(", ")],
+    ].filter(([, v]) => v);
+    const dl = $("dados"); dl.replaceChildren();
+    linhas.forEach(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd); });
+    $("dados").parentElement.style.display = linhas.length ? "" : "none";
+    $("aviso").textContent = r.aviso || "";
+  }
+
+  btn.addEventListener("click", async () => {
+    $("erro").classList.remove("on");
+    $("formulario").style.display = "none";
+    $("carregando").classList.add("on");
+    const fd = new FormData();
+    if (arquivo) fd.append("arquivo", arquivo);
+    if ($("linha").value.trim()) fd.append("linha_digitavel", $("linha").value.trim());
+    if ($("recebedor").value.trim()) fd.append("recebedor_app", $("recebedor").value.trim());
+    try {
+      const resp = await fetch("/api/boleto/analisar", { method: "POST", body: fd });
+      const r = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(r.detail || "Não foi possível analisar agora. Tente de novo.");
+      renderizar(r);
+      $("resultado").classList.add("on");
+      $("resultado").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      $("formulario").style.display = "";
+      mostrarErro(e.message || "Erro de conexão. Verifique a internet e tente de novo.");
+    } finally {
+      $("carregando").classList.remove("on");
+    }
+  });
+
+  $("novo").addEventListener("click", () => {
+    $("resultado").classList.remove("on");
+    $("remover").click();
+    $("linha").value = ""; $("recebedor").value = "";
+    $("formulario").style.display = "";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+</script>
+</body>
+</html>
