@@ -1,0 +1,32 @@
+/* farol antigolpe: base. As telas vêm prontas do protótipo (telas.js), com os estilos de cada elemento.
+   Aqui fica só o que o protótipo não traz: fonte, ajuste à tela de verdade, foco, campos e estados. */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/jakarta-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: #F3F6F7; }
+body {
+  margin: 0; background: #F3F6F7; color: #0F1F26;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea, select { font-family: inherit; }
+button, a, [data-toque] { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid rgba(30, 156, 191, .6); outline-offset: 2px; }
+
+/* A página do protótipo ocupa a tela inteira e passa a rolar */
+#app { min-height: 100dvh; display: flex; flex-direction: column; }
+#app > div { flex: 1 0 auto; min-height: 100dvh; overflow: visible !important; }
+#app > div > div, #app > div > main { overflow: visible !important; }
+#app[data-v="m"] { width: 100%; max-width: 560px; margin: 0 auto; }
+#app[data-v="m"] > div { padding-bottom: env(safe-area-inset-bottom); }
+#app > div { position: relative; }
+/* Campos de verdade no lugar dos desenhados */
+#app input::placeholder, #app textarea::placeholder { color: #8A979D; opacity: 1; }
+#app input:focus, #app textarea:focus { box-shadow: 0 0 0 3px rgba(30, 156, 191, .35); }
+#app button:disabled { cursor: default; }
+#app [data-toque] { cursor: pointer; -webkit-user-select: none; user-select: none; }
