@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Firebase e Terraform (estado e cache local)
+.firebase/
+*.log
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/*.tfplan
+
+# Pasta temporária usada para montar o repositório
+_staging/
+
+# Sistema
+.DS_Store
+Thumbs.db
+.env

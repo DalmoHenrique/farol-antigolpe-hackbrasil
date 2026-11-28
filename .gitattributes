@@ -1,0 +1,3 @@
+# Os arquivos vão para o ar exatamente como estão no repositório.
+# Sem conversão de fim de linha, para o deploy não mudar nenhum byte.
+* -text
