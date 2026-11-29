@@ -1,7 +1,7 @@
 // Service worker: guarda a página em cache para abrir rápido. As consultas à API nunca passam pelo cache.
-const CACHE = "farol-v2";
-const ASSETS = ["/", "/index.html", "/app.css", "/app.js", "/telas.js", "/manifest.webmanifest", "/favicon.svg",
-  "/fonts/jakarta-latin.woff2", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
+const CACHE = "farol-v3";
+const ASSETS = ["/", "/index.html", "/app.css", "/app.js", "/manifest.webmanifest", "/favicon.svg",
+  "/fonts/inter-latin.woff2", "/brand/icone-leitura.png", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
