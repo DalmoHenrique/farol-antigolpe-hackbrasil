@@ -1,4 +1,4 @@
 -r requirements.txt
-pytest
-pillow>=10.4  # usado pelos scripts que geram as amostras em tests/
-qrcode
+pytest==9.2.0
+pillow==13.0.0  # usado pelos scripts que geram as amostras em tests/
+qrcode==8.2
