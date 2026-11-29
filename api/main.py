@@ -94,6 +94,8 @@ def revisor(authorization: str = Header(default="")) -> str:
     email = (dados_token or {}).get("email", "").lower()
     if not email or email not in REVISORES:
         raise HTTPException(403, "Esta conta não está na lista de revisores.")
+    if not dados_token.get("email_verified"):  # garante que a pessoa é dona do e-mail da lista
+        raise HTTPException(403, "Confirme o e-mail desta conta antes de entrar no painel.")
     return email
 
 
