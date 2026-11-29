@@ -40,7 +40,7 @@ const NOME_ESTADO = { nao_confere: "Não confere", confere: "Confere", atencao: 
 const etiqueta = (estado) => `<span class="etiqueta ${estado}">${NOME_ESTADO[estado]}</span>`;
 
 // ------------------------------------------------------------------ estado e navegação
-const novoEstado = () => ({ codigos: [], codigo: null, escrito: { valor: null, vencimento: null, valores: [], vencimentos: [] }, tipo: "", canal: "", resultado: null, faq: null, pergunta: null, demora: false });
+const novoEstado = () => ({ codigos: [], codigo: null, escrito: { valor: null, vencimento: null, valores: [], vencimentos: [] }, tipo: "", canal: "", resultado: null, faq: null, pergunta: null, demora: false, semCodigo: null });
 let E = novoEstado();
 let tela = "H0";
 
@@ -140,12 +140,24 @@ TELAS.E1 = () => `<div class="caixa estreita">
   <div class="fim"><button class="botao" data-acao="colado">Verificar</button></div>
 </div>`;
 
-TELAS["E1-erro"] = () => `<div class="caixa estreita"><div class="cartao central">
+TELAS["E1-erro"] = () => {
+  if (E.semCodigo) { // documento lido por inteiro (PDF com texto ou texto colado) e sem código nenhum
+    const partes = [E.escrito.valor != null && "valor de " + brl(E.escrito.valor), E.escrito.vencimento && "vencimento em " + dataBr(E.escrito.vencimento)].filter(Boolean);
+    return `<div class="caixa estreita"><div class="cartao central">
+      <span class="sinal cinza">${arcos(40, ["#9EA2AE", "#C5C8D0"])}</span>
+      <h1>Não há código de pagamento neste documento</h1>
+      <p class="apoio">Lemos o documento inteiro e ele não traz código Pix, código de barras nem linha digitável. Sem código, não há o que verificar.${partes.length ? " O que lemos: " + partes.join(" e ") + "." : ""}</p>
+      ${E.semCodigo.automatico ? `<div class="lembrete nota">${I.escudo(22)}<span>O documento informa pagamento automático: o valor é cobrado direto na sua conta, sem código. No app do seu banco, verifique se essa autorização foi feita por você.</span></div>` : ""}
+      <button class="botao" data-acao="verificar">Tentar de novo</button>
+    </div></div>`;
+  }
+  return `<div class="caixa estreita"><div class="cartao central">
   <span class="sinal cinza">${arcos(40, ["#9EA2AE", "#C5C8D0"])}</span>
   <h1>Não encontramos nenhum código de cobrança</h1>
   <p class="apoio">Nenhuma cobrança foi analisada ainda. Verifique se a imagem está nítida, sem cortes e mostra a linha digitável, o código de barras ou o código Pix.</p>
   <button class="botao" data-acao="verificar">Tentar de novo</button>
 </div></div>`;
+};
 
 TELAS["E1-escolha"] = () => `<div class="caixa estreita">
   <h1>Encontramos mais de um código de pagamento</h1>
@@ -332,7 +344,7 @@ const RE = {
   telefone: /(?<![\d.,])(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}(?![\d,])/g,
 };
 function mascarar(texto) {
-  let t = String(texto || "").slice(0, 6000);
+  let t = String(texto || "").slice(0, 20000);
   const guardados = [];
   const guardar = (m) => { guardados.push(m); return `\u0000${guardados.length - 1}\u0000`; };
   t = t.replace(RE.pix, guardar).replace(RE.pixSolto, guardar).replace(RE.numerao, guardar).replace(RE.cnpj, guardar);
@@ -362,31 +374,56 @@ async function imagemParaTela(arquivo, lado = 2000) {
   bmp.close?.();
   return c;
 }
-/** PDF: a primeira página é desenhada e o texto dela é lido aqui mesmo, com o pdf.js. O arquivo não sai do aparelho. */
-async function pdfParaTela(arquivo) {
+const PAGINAS_PDF = 5;
+/** PDF: as primeiras páginas são desenhadas e o texto delas é lido aqui mesmo, com o pdf.js. O arquivo não sai do aparelho. */
+async function pdfParaTelas(arquivo) {
   const pdfjs = await import("/vendor/pdfjs/pdf.min.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
   const doc = await pdfjs.getDocument({ data: await arquivo.arrayBuffer() }).promise;
   try {
-    const pagina = await doc.getPage(1);
-    const base = pagina.getViewport({ scale: 1 });
-    const viewport = pagina.getViewport({ scale: Math.min(3, 2000 / Math.max(base.width, base.height)) });
-    const c = document.createElement("canvas");
-    c.width = Math.round(viewport.width); c.height = Math.round(viewport.height);
-    const ctx = c.getContext("2d", { willReadFrequently: true });
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
-    await pagina.render({ canvasContext: ctx, viewport }).promise;
-    const texto = (await pagina.getTextContent()).items.map((i) => i.str + (i.hasEOL ? "\n" : " ")).join("");
-    return { c, texto };
+    const telas = [];
+    let texto = "";
+    for (let n = 1; n <= Math.min(doc.numPages, PAGINAS_PDF); n++) {
+      const pagina = await doc.getPage(n);
+      const base = pagina.getViewport({ scale: 1 });
+      const viewport = pagina.getViewport({ scale: Math.min(3, 2000 / Math.max(base.width, base.height)) });
+      const c = document.createElement("canvas");
+      c.width = Math.round(viewport.width); c.height = Math.round(viewport.height);
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      await pagina.render({ canvasContext: ctx, viewport }).promise;
+      telas.push(c);
+      texto += (await pagina.getTextContent()).items.map((i) => i.str + (i.hasEOL ? "\n" : " ")).join("") + "\n\n";
+    }
+    return { telas, texto };
   } finally { doc.destroy(); }
 }
 function lerQr(c) {
+  const tentar = (alvo) => {
+    const d = alvo.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, alvo.width, alvo.height);
+    return window.jsQR(d.data, d.width, d.height)?.data || "";
+  };
+  const recorte = (x, y, lado, k) => {
+    const n = document.createElement("canvas");
+    n.width = Math.round(lado * k); n.height = Math.round(lado * k);
+    const ctx = n.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, n.width, n.height);
+    ctx.drawImage(c, x, y, lado, lado, 0, 0, n.width, n.height);
+    return n;
+  };
   for (const k of [1, 0.5]) {
     let alvo = c;
     if (k !== 1) { alvo = document.createElement("canvas"); alvo.width = Math.round(c.width * k); alvo.height = Math.round(c.height * k); alvo.getContext("2d").drawImage(c, 0, 0, alvo.width, alvo.height); }
-    const d = alvo.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, alvo.width, alvo.height);
-    const r = window.jsQR(d.data, d.width, d.height);
-    if (r?.data) return r.data;
+    const r = tentar(alvo);
+    if (r) return r;
+  }
+  // QR Code pequeno numa página grande (fatura em PDF): procura por partes, com sobreposição, ampliando cada uma
+  const lado = Math.round(Math.min(c.width, c.height) / 2), passo = Math.round(lado / 2);
+  for (let y = 0; y < c.height - passo; y += passo) {
+    for (let x = 0; x < c.width - passo; x += passo) {
+      const r = tentar(recorte(Math.min(x, c.width - lado), Math.min(y, c.height - lado), lado, lado < 700 ? 2 : 1.4));
+      if (r) return r;
+    }
   }
   return "";
 }
@@ -429,14 +466,16 @@ function clarear(c) { // print em modo escuro: inverte para a leitura de texto f
   if (soma / (img.data.length / 16) < 110) { for (let i = 0; i < img.data.length; i += 4) { img.data[i] = 255 - img.data[i]; img.data[i + 1] = 255 - img.data[i + 1]; img.data[i + 2] = 255 - img.data[i + 2]; } ctx.putImageData(img, 0, 0); }
   return c;
 }
-/** Abre o arquivo no aparelho: a imagem (ou a primeira página do PDF), o QR Code e, no PDF, o texto que ele já traz. */
+/** Abre o arquivo no aparelho: a imagem (ou as páginas do PDF), o QR Code e, no PDF, o texto que ele já traz. */
 async function abrirNoAparelho(arquivo) {
-  let c, texto = "";
-  if (arquivo.type === "application/pdf") ({ c, texto } = await pdfParaTela(arquivo));
-  else c = await imagemParaTela(arquivo);
+  let telas, texto = "";
+  if (arquivo.type === "application/pdf") ({ telas, texto } = await pdfParaTelas(arquivo));
+  else telas = [await imagemParaTela(arquivo)];
   await carregarScript("/vendor/jsQR.js");
-  const qr = lerQr(c).replace(/[\r\n\t]+/g, "").trim();
-  return { c, qr, texto: texto.replace(/\s/g, "").length >= 40 ? texto : "" };
+  let qr = "";
+  for (const c of telas) { qr = lerQr(c).replace(/[\r\n\t]+/g, "").trim(); if (qr) break; }
+  // PDF escaneado (só a foto do boleto) não traz texto: aí vale a leitura de texto na imagem
+  return { telas, qr, texto: texto.replace(/\s/g, "").length >= 40 ? texto : "" };
 }
 /** Leitura de texto na imagem. A leitura erra de jeitos diferentes conforme o tamanho da letra: a imagem "ampliada" recupera
     letra miúda, e a "reduzida" recupera letra muito grande (o valor em destaque na tela de um aplicativo, por exemplo). */
@@ -470,26 +509,38 @@ async function lerArquivo(arquivo) {
   const botao = $("#botao-arquivo");
   if (botao) { botao.disabled = true; botao.textContent = "Lendo o arquivo…"; }
   let aberto;
-  try { aberto = await abrirNoAparelho(arquivo); } catch (e) { console.warn(e); return ir("E1-erro"); }
+  try { aberto = await abrirNoAparelho(arquivo); } catch (e) {
+    console.warn(e);
+    if (e?.name === "PasswordException") { // PDF com senha: não dá para abrir no aparelho
+      if (botao) { botao.disabled = false; botao.textContent = "Escolher arquivo"; }
+      return avisarArquivo("Este PDF pede senha. Envie um print da página do pagamento ou cole o código.");
+    }
+    return ir("E1-erro");
+  }
   try {
     const codigos = aberto.qr ? [aberto.qr] : [];
+    // Sem texto no arquivo, lê o texto na imagem: no PDF escaneado, nas duas primeiras páginas
+    const lerTelas = async (modo) => { let lido = ""; for (const c of aberto.telas.slice(0, 2)) lido += (await lerTexto(c, modo)) + "\n\n"; return lido; };
     // Primeiro a leitura normal. Só quando ela não acha código nenhum é que vem a segunda, com a imagem ampliada.
-    let r = await api("/ler", { texto: mascarar(aberto.texto || await lerTexto(aberto.c)), codigos });
-    if (!r.codigos.length && !aberto.texto) r = await api("/ler", { texto: mascarar(await lerTexto(aberto.c, "ampliada")), codigos });
+    let r = await api("/ler", { texto: mascarar(aberto.texto || await lerTelas("normal")), codigos });
+    if (!r.codigos.length && !aberto.texto) r = await api("/ler", { texto: mascarar(await lerTelas("ampliada")), codigos });
     // Código achado, mas nenhum valor escrito: o valor pode estar em letra grande, que só a imagem reduzida recupera.
     if (r.codigos.length && !r.escrito.valores.length && !aberto.texto) {
-      const extra = (await api("/ler", { texto: mascarar(await lerTexto(aberto.c, "reduzida")), codigos: [] })).escrito;
+      const extra = (await api("/ler", { texto: mascarar(await lerTelas("reduzida")), codigos: [] })).escrito;
       r.escrito = { valor: extra.valor, valores: extra.valores, vencimento: r.escrito.vencimento || extra.vencimento,
         vencimentos: [...new Set([...r.escrito.vencimentos, ...extra.vencimentos])].slice(0, 12) };
     }
-    seguirComLeitura(r);
+    seguirComLeitura(r, !!aberto.texto);
   } catch (e) { console.warn(e); ir("X0"); }
 }
 async function entregarLeitura(texto, codigos = []) {
-  try { seguirComLeitura(await api("/ler", { texto, codigos })); } catch (e) { console.warn(e); ir("X0"); }
+  try { seguirComLeitura(await api("/ler", { texto, codigos }), true); } catch (e) { console.warn(e); ir("X0"); }
 }
-function seguirComLeitura(r) {
+/** `textoExato`: o texto veio colado ou de um PDF com texto, e não da leitura de imagem. Só nesse caso dá para afirmar
+    que o documento não traz código; na leitura de imagem o código pode existir e não ter sido lido. */
+function seguirComLeitura(r, textoExato = false) {
   E.codigos = r.codigos; E.escrito = r.escrito; // valor e vencimento principais, mais todos os que apareceram na mensagem
+  E.semCodigo = !r.codigos.length && textoExato && r.lido ? { automatico: r.pagamento_automatico } : null;
   if (!r.codigos.length) return ir("E1-erro");
   if (r.codigos.length > 1) return ir("E1-escolha");
   E.codigo = r.codigos[0];

@@ -46,6 +46,8 @@ BANCARIO_NAO_CONFERE = {"luz", "agua"}
 BANCARIO_ATENCAO = {"prefeitura", "multa"}
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
          "outubro", "novembro", "dezembro"]
+# fatura paga sem código: Pix Automático ou débito automático
+RE_AUTOMATICO = re.compile(r"pix\s+autom[áa]tico|d[ée]bito\s+autom[áa]tico|d[ée]bito\s+em\s+conta", re.I)
 TROCA_DIGITO = {"O": "0", "o": "0", "l": "1", "I": "1", "|": "1", "S": "5", "B": "8"}
 RE_LETRA_ENTRE_DIGITOS = re.compile(r"(?<=\d)[OolI|SB](?=[\d.\- ]*\d)")
 CANAL = "Procure quem está cobrando por um canal que você já conhecia."
@@ -145,6 +147,9 @@ def ler_texto(texto: str, codigos_extras: list[str] | None = None) -> dict:
         resto = re.sub(r"[\s.\-]{0,3}".join(digitos), " ", resto, count=1)
     valores, datas = lido.valores(resto), lido.datas(resto)
     return {"codigos": list(vistos.values())[:4],
+            # houve texto de verdade para ler: sem código, a tela pode dizer que o documento não traz código
+            "lido": len(re.sub(r"\s", "", texto)) >= 80,
+            "pagamento_automatico": bool(RE_AUTOMATICO.search(texto)),
             "escrito": {"valor": valores[0] if valores else None, "vencimento": datas[0].isoformat() if datas else None,
                         "valores": valores, "vencimentos": [d.isoformat() for d in datas]}}
 
