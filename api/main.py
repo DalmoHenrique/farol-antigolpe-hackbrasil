@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
 import os
@@ -11,6 +12,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Literal
 
+import httpx
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
@@ -20,13 +22,13 @@ import ia
 import pix as pixlib
 import voz
 from boleto import so_digitos
+from config import PROJETO, USER_AGENT
 from consultas import consultar_cnpj
 from privacidade import mascarar
 
 log = logging.getLogger("farol")
 app = FastAPI(title="farol antigolpe", docs_url=None, redoc_url=None)
 
-PROJETO = os.environ.get("GOOGLE_CLOUD_PROJECT", "project-5ad7775d-4962-452d-a49")
 REVISORES = {e.strip().lower() for e in os.environ.get("ESCUDO_REVISORES", "").split(",") if e.strip()}
 BASE = json.loads((Path(__file__).parent / "base_assistente.json").read_text(encoding="utf-8"))
 ITENS = {i["id"]: i for i in BASE["itens"]}
@@ -36,11 +38,35 @@ RE_INDICADOR = re.compile(r"^(dominio|cnpj|pix|arrec|boleto):[\w.\-]{1,80}$")
 # ---------------------------------------------------------------- proteção contra abuso
 _chamadas: dict[str, deque] = defaultdict(deque)
 
+# Faixas dos proxies do Google (Firebase Hosting e a entrada do Cloud Run) que aparecem no X-Forwarded-For
+_PROXIES_GOOGLE = [ipaddress.ip_network(r) for r in (
+    "66.102.0.0/20", "74.125.0.0/16", "192.178.0.0/15", "64.233.160.0/19", "72.14.192.0/18",
+    "209.85.128.0/17", "66.249.64.0/19", "35.191.0.0/16", "130.211.0.0/22",
+)]
+
+
+def ip_origem(request: Request) -> str:
+    """IP de quem fez a requisição.
+
+    Pelo site, o cabeçalho chega como "cliente, proxy do Google". Direto no Cloud Run, chega como
+    "o que o cliente escreveu, cliente". Por isso a leitura é da direita para a esquerda, pulando os
+    proxies do Google: o primeiro IP de fora é o do cliente. O que fica à esquerda dele não é confiável.
+    """
+    cadeia = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",") if p.strip()]
+    for item in reversed(cadeia):
+        try:
+            ip = ipaddress.ip_address(item)
+        except ValueError:
+            continue
+        if not any(ip in rede for rede in _PROXIES_GOOGLE):
+            return item
+    return request.client.host if request.client else "?"
+
 
 def limite(maximo: int, janela_s: int = 300):
     """Limite de chamadas por origem e por rota. Simples e em memória: basta para até 3 instâncias."""
     def conferir(request: Request) -> None:
-        origem = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+        origem = ip_origem(request)
         fila = _chamadas[f"{request.url.path}|{origem}"]
         agora = time.monotonic()
         while fila and agora - fila[0] > janela_s:
@@ -48,8 +74,9 @@ def limite(maximo: int, janela_s: int = 300):
         if len(fila) >= maximo:
             raise HTTPException(429, "Muitas consultas seguidas. Espere alguns minutos e tente de novo.")
         fila.append(agora)
-        if len(_chamadas) > 5000:
-            _chamadas.clear()
+        if len(_chamadas) > 5000:  # limpa só quem já saiu da janela, sem zerar o limite de todo mundo
+            for chave in [k for k, f in _chamadas.items() if not f or agora - f[-1] > janela_s]:
+                del _chamadas[chave]
     return conferir
 
 
@@ -67,14 +94,13 @@ def revisor(authorization: str = Header(default="")) -> str:
     email = (dados_token or {}).get("email", "").lower()
     if not email or email not in REVISORES:
         raise HTTPException(403, "Esta conta não está na lista de revisores.")
+    if not dados_token.get("email_verified"):  # garante que a pessoa é dona do e-mail da lista
+        raise HTTPException(403, "Confirme o e-mail desta conta antes de entrar no painel.")
     return email
 
 
 @app.get("/api/saude")
-def saude(request: Request) -> dict:
-    # Diagnóstico temporário: mostra como o IP chega pelo Firebase Hosting. Só registra com o marcador.
-    if request.headers.get("x-farol-diagnostico") == "cabecalho-ip":
-        log.warning("diagnostico-ip xff=%r", request.headers.get("x-forwarded-for"))
+def saude() -> dict:
     return {"status": "ok"}
 
 
@@ -93,8 +119,8 @@ def ler(l: Leitura) -> dict:
 @app.post("/api/conferir", dependencies=[Depends(limite(30))])
 async def conferir(pedido: conferencia.Pedido) -> dict:
     resultado = await conferencia.conferir(pedido)
-    dados.contar(conferencias=1, **{"estado_" + resultado["estado"]: 1, "tipo_" + pedido.tipo_cobranca: 1},
-                 **({"alertas": 1} if resultado.get("confirmado") else {}))
+    await asyncio.to_thread(dados.contar, conferencias=1, **{"estado_" + resultado["estado"]: 1, "tipo_" + pedido.tipo_cobranca: 1},
+                            **({"alertas": 1} if resultado.get("confirmado") else {}))
     return resultado
 
 
@@ -253,8 +279,7 @@ def painel_decidir(ident: str, d: Decisao, email: str = Depends(revisor)) -> dic
 @app.get("/api/painel/cnpj/{cnpj}")
 async def painel_cnpj(cnpj: str, email: str = Depends(revisor)) -> dict:
     """Dados públicos do CNPJ (Receita Federal, via BrasilAPI) para a análise do relato."""
-    import httpx
-    async with httpx.AsyncClient(timeout=8, headers={"User-Agent": "farol-antigolpe/1.0"}) as client:
+    async with httpx.AsyncClient(timeout=8, headers={"User-Agent": USER_AGENT}) as client:
         estado, emp = await consultar_cnpj(client, so_digitos(cnpj))
     if estado != "ok":
         return {"estado": estado}
@@ -294,11 +319,10 @@ async def painel_varredura(email: str = Depends(revisor)) -> dict:
     global _varredura
     if _varredura and time.monotonic() - _varredura[0] < 3600:
         return {"materias": _varredura[1], "em_cache": True}
-    import httpx
     consulta = "golpe (boleto OR pix) sourcelang:portuguese"
     materias: list[dict] = []
     try:
-        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "farol-antigolpe/1.0"}) as client:
+        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": USER_AGENT}) as client:
             r = await client.get("https://api.gdeltproject.org/api/v2/doc/doc",
                                  params={"query": consulta, "mode": "artlist", "format": "json", "maxrecords": 15, "sort": "datedesc", "timespan": "3d"})
             if r.status_code != 200:  # a fonte limita a uma consulta a cada 5 segundos
