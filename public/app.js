@@ -1,163 +1,277 @@
-/* farol antigolpe: comportamento das telas.
-   O visual vem pronto do protótipo (telas.js, gerado por tools/gerar_telas.py): cada tela tem a versão
-   de celular ("m") e a de computador ("w"). Este arquivo escolhe a versão pela largura, preenche os
-   dados e liga os botões. Os elementos são achados pelo texto e pela estrutura do próprio protótipo.
-   Depois de montada a tela, os textos do protótipo são trocados pelos textos finais (TEXTOS). */
+/* farol antigolpe: telas e comportamento.
+   O layout segue os quadros do design system no Figma (celular em 390 px, computador em 1440 px); os estilos
+   ficam em app.css. Cada tela é uma função que devolve o HTML; as ações são ligadas por data-acao.
+   O verbo do produto é "verificar", e os textos não usam verbos que dependem de um sentido ou de um
+   aparelho (ver, clicar, tocar, digitar, ligar). */
 "use strict";
 
-// ------------------------------------------------------------------ utilidades de DOM
+// ------------------------------------------------------------------ utilidades
 const app = document.getElementById("app");
-const larga = matchMedia("(min-width: 960px)");
-const versao = () => (larga.matches ? "w" : "m");
 const $ = (s, r = app) => r.querySelector(s);
-const $$ = (s, r = app) => [...r.querySelectorAll(s)];
-const txt = (e) => (e?.textContent || "").replace(/\s+/g, " ").trim();
-const achar = (sel, texto, r = app) => $$(sel, r).find((e) => txt(e).startsWith(texto));
-const folhas = (e) => [e, ...e.querySelectorAll("*")].filter((x) => !x.closest("svg") && txt(x) && ![...x.children].some((c) => c.tagName !== "BR"));
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const linhas = (e, lista) => { e.innerHTML = lista.filter(Boolean).map(esc).join("<br>"); };
-const modelo = (id, v = versao()) => { const d = document.createElement("div"); d.innerHTML = TELAS[id][v] || TELAS[id].m; return d; };
-const secao = (titulo, r = app) => achar("h2", titulo, r)?.closest("section");
 const brl = (v) => "R$ " + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dataBr = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
-const nosDeTexto = (r = app) => { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT), nos = []; while (w.nextNode()) nos.push(w.currentNode); return nos; };
 
-// ------------------------------------------------------------------ textos finais
-// Chave: o texto do protótipo. Valor: o texto que vai para a tela. O verbo do produto é "verificar", e os textos
-// não usam verbos que dependem de um sentido ou de um aparelho (ver, clicar, tocar, digitar, ligar).
-const TEXTOS = {
-  // topo, menu e rodapé
-  "Perguntas frequentes": "FAQ", "Conferir uma cobrança": "Verificar uma cobrança",
-  // início
-  "O que a mensagem pede?": "Recebeu um boleto, código ou Pix suspeito?",
-  "Escolha o que aconteceu para conferir agora.": "Cole o código ou envie o print e descubra se há sinais de golpe antes de pagar.",
-  "Pagar alguma coisa": "Verificar cobrança", "Pix ou boleto": "Boleto ou código Pix",
-  "Já aconteceu? Saiba o que fazer!": "Já pagou ou caiu num golpe? Saiba o que fazer",
-  // enviar a cobrança
-  "Mostre o pagamento que pediram": "O que você quer verificar?",
-  "Envie o print da mensagem ou cole o código Pix ou do boleto.": "Envie o print da cobrança ou cole o código Pix ou do boleto.",
-  "Enviar print": "Escolher arquivo", "Arraste o print aqui ou escolha um arquivo": "Envie um print ou arquivo da cobrança.",
-  "Sua imagem não sai do celular.": "Seu arquivo não sai do aparelho. Formatos aceitos: JPEG, PNG ou PDF (até 5 MB).",
-  "Sua imagem não sai do seu computador.": "Seu arquivo não sai do aparelho. Formatos aceitos: JPEG, PNG ou PDF (até 5 MB).",
-  "Ou cole o código Pix ou boleto": "Cole o código Pix ou código do boleto", "Cole o código Pix ou do boleto": "Cole o código Pix ou código do boleto",
-  Conferir: "Verificar",
-  "Não achamos nenhum código na imagem ou documento.": "Não encontramos nenhum código de cobrança",
-  "Ainda não conferimos nada. Pode ser que o print esteja cortado ou sem o código de pagamento.": "Nenhuma cobrança foi analisada ainda. Verifique se a imagem está nítida, sem cortes e mostra a linha digitável, o código de barras ou o código Pix.",
-  "Pode ser que o print esteja cortado ou sem o código de pagamento.": "Nenhuma cobrança foi analisada ainda. Verifique se a imagem está nítida, sem cortes e mostra a linha digitável, o código de barras ou o código Pix.",
-  "Colar o código": "Tentar de novo",
-  "Encontramos mais de um código": "Encontramos mais de um código de pagamento",
-  "Qual você quer conferir?": "Escolha qual cobrança deseja verificar primeiro. Você pode verificar a outra depois, se precisar.",
-  // tipo de cobrança e canal
-  "Que tipo de cobrança é?": "Do que se trata essa cobrança?",
-  "Isso deixa a gente comparar com o que está escrito no código.": "Comparamos a sua escolha com o tipo de documento ou serviço identificado no código.",
-  Multa: "Multa de trânsito", "Compra em loja": "Compra online ou em loja", "Serviço de alguém": "Serviço avulso ou profissional", "Outra cobrança": "Outra",
-  "Como o pedido chegou?": "Por onde você recebeu essa cobrança?",
-  // espera
-  "Conferindo…": "Verificando…", "Ainda conferindo": "Ainda verificando…",
-  // resultado
-  "Não verificado": "Não foi possível verificar", "Dúvidas sobre devolução": "Tem mais dúvidas? Acesse nossa FAQ",
-  "Ver todos os detalhes": "Verificar todos os detalhes",
-  "Como lemos o código e o que cada conferência significa": "Como lemos o código e o que cada verificação significa",
-  "Como lemos a chave Pix e o que cada conferência significa": "Como lemos a chave Pix e o que cada verificação significa",
-  "Enviar para alguém de confiança": "Compartilhar", "Conferir outra coisa": "Verificar outra cobrança",
-  // como funciona
-  "Você manda o print ou cola o código": "Você envia o arquivo ou cola o código",
-  "A imagem não sai do seu celular. A leitura acontece aqui dentro do navegador.": "O arquivo não sai do seu aparelho. A leitura acontece aqui dentro do navegador.",
-  "A imagem não sai do seu computador. A leitura acontece aqui dentro do navegador.": "O arquivo não sai do seu aparelho. A leitura acontece aqui dentro do navegador.",
-  "Tipo de cobrança, valor, vencimento e quem recebe o dinheiro.": "Tipo de cobrança, valor, vencimento e, no Pix, o tipo da chave.",
-  "Comparamos com o que você contou": "Comparamos com o que você informou",
-  "Consultamos a Receita e nossa base": "Consultamos a base do farol",
-  "Idade e atividade do CNPJ, e casos que nossa equipe já confirmou.": "Destinos de pagamento em que já identificamos sinais de golpe.",
-  "Mostramos o que achamos e o que fazer": "Informamos o que encontramos e o que fazer",
-  // privacidade e erro
-  "A imagem fica no seu celular. Só analisamos o texto, sem seus dados pessoais.": "O arquivo fica no seu aparelho. Só analisamos o texto, sem seus dados pessoais.",
-  "A imagem fica no seu computador. Só analisamos o texto, sem seus dados pessoais.": "O arquivo fica no seu aparelho. Só analisamos o texto, sem seus dados pessoais.",
-  "A leitura do print acontece dentro do navegador.": "A leitura do arquivo acontece dentro do navegador.",
-  "O relato envia só o destino do pagamento.": "Guardamos só o destino de pagamentos com sinais de golpe.",
-  "Nada foi conferido. Nenhuma informação sua foi guardada.": "Nada foi verificado. Nenhuma informação sua foi guardada.",
+// ------------------------------------------------------------------ ícones (traço de 2 px, como no design system)
+const traco = (d, t = 20) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  voltar: (t) => traco('<path d="M19 12H5M11 18l-6-6 6-6"/>', t),
+  ajuda: (t) => traco('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>', t),
+  camera: (t) => traco('<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>', t),
+  seta: (t) => traco('<path d="M9 18l6-6-6-6"/>', t),
+  escudo: (t) => traco('<path d="M5 4h14v8.5c0 4.2-3 7-7 8.5-4-1.500-7-4.300-7-8.500z"/>', t),
+  escudoAlerta: (t) => traco('<path d="M5 4h14v8.5c0 4.2-3 7-7 8.5-4-1.500-7-4.300-7-8.500z"/><path d="M12 8v4M12 15.500h.01"/>', t),
+  cadeado: (t) => traco('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', t),
+  olho: (t) => traco('<path d="M9.900 9.900a3 3 0 1 0 4.200 4.200M10.700 5.100A10.400 10.400 0 0 1 12 5c7 0 10 7 10 7a13.200 13.200 0 0 1-1.700 2.700M6.600 6.600A13.500 13.500 0 0 0 2 12s3 7 10 7a9.700 9.700 0 0 0 5.400-1.600M2 2l20 20"/>', t),
+  lupa: (t) => traco('<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.300-4.300"/>', t),
+  confere: (t) => traco('<circle cx="12" cy="12" r="10"/><path d="M8.500 12.500l2.500 2.500 4.500-5"/>', t),
+  nao_confere: (t) => traco('<circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/>', t),
+  nao_verificavel: (t) => traco('<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>', t),
+  atencao: (t) => traco('<path d="M10.300 3.900L1.800 18a2 2 0 0 0 1.700 3h17a2 2 0 0 0 1.700-3L13.700 3.900a2 2 0 0 0-3.400 0z"/><path d="M12 9v4M12 17h.01"/>', t),
+  bandeira: (t) => traco('<path d="M6 21V4l12 6.500-12 6"/>', t),
+  compartilhar: (t) => traco('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.600 13.500l6.800 4M15.400 6.500l-6.800 4"/>', t),
+  qr: (t) => traco('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h.01M17.500 21H21v-3.500"/>', t),
+  documento: (t) => traco('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>', t),
+  menos: (t) => traco('<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>', t),
 };
-// Partes do protótipo que saíram do produto: jornada de dados, assistente, relato e telas que foram unidas a outras
-const SAIRAM = ["Passar dados ou um código", "Pergunte ao assistente", "Perguntar ao assistente", "Colar o texto da mensagem", "Enviar outro print",
-  "Denunciar este caso", "Ajudar a proteger outras pessoas", "Achou suspeito mesmo assim? Envie para análise", "Quem recebe, em detalhe", "Só mais um instante."];
-function aplicarTextos() {
-  nosDeTexto().forEach((no) => {
-    const t = no.nodeValue.replace(/\s+/g, " ").trim();
-    if (SAIRAM.includes(t)) { const el = no.parentElement; if (app.contains(el)) (el.closest("button, a") || el).remove(); }
-    else if (Object.hasOwn(TEXTOS, t)) no.nodeValue = TEXTOS[t];
-  });
-  $$("[aria-label='Ajuda']").forEach((b) => b.setAttribute("aria-label", "FAQ"));
-}
+/** Os dois arcos da marca: o sinal do farol. */
+const arcos = (t = 16, cores = ["#1E9CBF", "#7CCDE2"]) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke-width="4.200" stroke-linecap="round" aria-hidden="true"><path d="M4 12.500a8.500 8.500 0 0 1 8.500 8.500" stroke="${cores[0]}"/><path d="M4 4a17 17 0 0 1 17 17" stroke="${cores[1]}"/></svg>`;
+const NOME_ESTADO = { nao_confere: "Não confere", confere: "Confere", atencao: "Atenção", nao_verificavel: "Não verificável" };
+const etiqueta = (estado) => `<span class="etiqueta ${estado}">${NOME_ESTADO[estado]}</span>`;
 
-// ------------------------------------------------------------------ estado
-const novoEstado = () => ({ codigos: [], codigo: null, escrito: { valor: null, vencimento: null }, tipo: "", canal: "", resultado: null, faq: null, pergunta: null });
+// ------------------------------------------------------------------ estado e navegação
+const novoEstado = () => ({ codigos: [], codigo: null, escrito: { valor: null, vencimento: null }, tipo: "", canal: "", resultado: null, faq: null, pergunta: null, demora: false });
 let E = novoEstado();
 let tela = "H0";
 
-// ------------------------------------------------------------------ navegação
 function ir(id, opcoes = {}) {
   if (opcoes.substituir) history.replaceState({ id }, "", "#" + id); else history.pushState({ id }, "", "#" + id);
   montar(id);
 }
 const voltar = () => (history.state && history.length > 1 ? history.back() : ir("H0", { substituir: true }));
-const PRECISA = { E3: () => E.codigo, "E1-escolha": () => E.codigos.length > 1, R: () => E.resultado, "R-det": () => E.resultado, F2: () => E.pergunta };
-function montar(id) {
-  if (!MODELO_DE[id] && !TELAS[id]) id = "H0";
-  if (PRECISA[id] && !PRECISA[id]()) { id = "H0"; history.replaceState({ id }, "", "#H0"); }
+const PRECISA = { E3: () => E.codigo, "E1-escolha": () => E.codigos.length > 1, R: () => E.resultado, "R-det": () => E.resultado, F2: () => E.pergunta, AN: () => E.codigo };
+function montar(id, opcoes = {}) {
+  if (!TELAS[id] || (PRECISA[id] && !PRECISA[id]())) { id = "H0"; history.replaceState({ id }, "", "#H0"); }
   tela = id;
-  const origem = MODELO_DE[id] ? MODELO_DE[id]() : id;
-  const v = TELAS[origem][versao()] ? versao() : "m";
-  app.dataset.v = v; app.dataset.tela = id;
-  app.innerHTML = TELAS[origem][v];
+  app.dataset.tela = id;
+  app.innerHTML = topo(id) + `<main>${TELAS[id]()}</main>` + rodape();
   PREPARA[id]?.();
-  ligarCabecalho();
-  aplicarTextos();
-  $$("a[href='#']").forEach((a) => a.setAttribute("href", "#" + id));
+  if (opcoes.manterFoco) return;
   window.scrollTo(0, 0);
-  // leitor de tela: o foco vai para o título da tela nova
-  const titulo = $("h1");
-  if (titulo) { titulo.tabIndex = -1; titulo.style.outline = "none"; titulo.focus({ preventScroll: true }); }
+  const titulo = $("h1"); // leitor de tela: o foco vai para o título da tela nova
+  if (titulo) { titulo.tabIndex = -1; titulo.focus({ preventScroll: true }); }
 }
-/** No protótipo, a marca e a seta de voltar do computador são só desenho. Aqui viram botões:
-    a marca leva ao início e a seta volta uma tela. */
-function ligarCabecalho() {
-  $$("[role='img'][aria-label='farol antigolpe']").forEach((marca) => {
-    marca.dataset.toque = "farol antigolpe"; marca.tabIndex = 0;
-    marca.setAttribute("role", "link"); marca.setAttribute("aria-label", "farol antigolpe: voltar ao início");
-  });
-  $$("header svg").filter((seta) => seta.nextElementSibling?.dataset.toque === "farol antigolpe").forEach((seta) => {
-    const botao = document.createElement("button");
-    botao.type = "button"; botao.setAttribute("aria-label", "Voltar");
-    botao.setAttribute("style", "border:0;background:transparent;padding:10px;margin:-10px;display:flex;align-items:center;justify-content:center;border-radius:12px");
-    seta.replaceWith(botao); botao.appendChild(seta);
-  });
-}
-window.addEventListener("popstate", (ev) => montar(ev.state?.id || "H0"));
-larga.addEventListener("change", () => montar(tela));
+window.addEventListener("popstate", (ev) => { verificacao?.abort(); montar(ev.state?.id || "H0"); });
 
-// Qual modelo do protótipo cada tela usa quando depende do resultado
-const MODELO_DE = {
-  R: () => ({ sinais: E.resultado.formato === "pix" ? "R1-pix" : "R1", sem_sinais: "R2", nao_verificado: "R3" }[E.resultado.estado]),
+// ------------------------------------------------------------------ topo e rodapé
+const marca = () => `<a class="marca" href="#H0" data-acao="inicio" aria-label="farol antigolpe: voltar ao início"><b>farol</b>${arcos(15)}<span>antigolpe</span></a>`;
+function topo(id) {
+  const inicio = id === "H0";
+  return `<header class="topo${inicio ? " inicio" : ""}"><div class="caixa">
+    <div class="topo-esq">${inicio ? "" : `<button class="voltar" data-acao="voltar">${I.voltar(16)}Voltar</button>`}${marca()}</div>
+    ${inicio ? "" : `<button class="ajuda" data-acao="faq">${I.ajuda(18)}FAQ</button>`}
+    <nav class="nav" aria-label="Principal"><a href="#H0" data-acao="como">Como funciona</a><a href="#F1" data-acao="faq">FAQ</a>
+      ${inicio ? "" : `<button class="botao menor" data-acao="verificar">Verificar uma cobrança</button>`}</nav>
+  </div></header>`;
+}
+const rodape = () => `<footer class="rodape"><div class="caixa">
+  <p>${I.escudo(16)}<span>O farol antigolpe nunca envia links nem pede seus dados.</span></p>
+  <nav aria-label="Rodapé"><a href="#PV" data-acao="privacidade">Sua privacidade</a><span aria-hidden="true">·</span><a href="#H0" data-acao="como">Como funciona</a></nav>
+</div></footer>`;
+
+// ------------------------------------------------------------------ telas
+const TELAS = {};
+const PREPARA = {};
+
+TELAS.H0 = () => `
+  <section class="heroi"><div class="caixa">
+    <div class="heroi-texto">
+      <span class="selo">${arcos(14)}Boas-vindas ao farol antigolpe</span>
+      <h1>Recebeu um boleto, código ou Pix suspeito?</h1>
+      <p class="apoio">Cole o código ou envie o print e descubra se há sinais de golpe antes de pagar.</p>
+      <div class="chamada">
+        <button class="botao grande" data-acao="verificar">${I.qr(22)}Verificar cobrança</button>
+        <a class="elo" href="#F1" data-acao="faq">Já pagou ou caiu num golpe? Saiba o que fazer</a>
+      </div>
+      <div class="garantias-curtas"><span>${I.escudo(14)}Gratuito e sem login</span><span>${I.cadeado(14)}Sua imagem não sai do aparelho</span></div>
+    </div>
+    <aside class="exemplo" aria-label="Exemplo de verificação">
+      <div class="exemplo-topo"><img src="/brand/icone-leitura.png" alt="" width="56" height="56">
+        <div><h2>Leitura automática do código</h2><p>Compara os dados da cobrança com o que está gravado no código</p></div></div>
+      <div class="cartao">
+        <div class="exemplo-linha">${I.nao_confere(18)}<div><b>Tipo de cobrança</b><small>Ex.: conta de luz em boleto comum de banco</small></div>${etiqueta("nao_confere")}</div>
+        <div class="exemplo-linha">${I.confere(18)}<div><b>Valor no código</b><small>Compara o valor da cobrança com o do código</small></div>${etiqueta("confere")}</div>
+        <div class="exemplo-linha">${I.nao_verificavel(18)}<div><b>Quem recebe</b><small>Procura o destino do pagamento na base de golpes já identificados</small></div>${etiqueta("nao_verificavel")}</div>
+      </div>
+      <p class="exemplo-nota">${I.escudo(16)}<span>Seus dados pessoais são ocultados antes da análise.</span></p>
+    </aside>
+  </div></section>
+  <section class="como caixa" id="como-funciona">
+    <span class="sobre">Como funciona</span>
+    <h2>Verificação em 3 passos simples</h2>
+    <div class="passos-cartoes">
+      <article class="cartao passo-cartao"><header><span class="numero">1</span>${I.camera(20)}</header>
+        <h3>Envie o print ou cole o código</h3><p>Pode mandar o print da mensagem ou colar o código Pix ou do boleto.</p></article>
+      <article class="cartao passo-cartao"><header><span class="numero">2</span>${I.lupa(20)}</header>
+        <h3>Verificamos pelo próprio código</h3><p>Comparamos o que está escrito na mensagem com os dados reais gravados no código e com nossa base de golpes já identificados.</p></article>
+      <article class="cartao passo-cartao"><header><span class="numero">3</span>${I.confere(20)}</header>
+        <h3>Saiba o que fazer agora</h3><p>Informamos o que bate, o que não confere e os próximos passos práticos.</p></article>
+    </div>
+    <div class="cartao garantias">
+      <div class="garantia"><span class="quadro">${I.escudo(18)}</span><div><b>Leitura no seu aparelho</b><small>A imagem não sai do navegador.</small></div></div>
+      <div class="garantia"><span class="quadro">${I.olho(18)}</span><div><b>Dados pessoais ocultados</b><small>CPF, telefone, e-mail e cartão são escondidos.</small></div></div>
+      <div class="garantia"><span class="quadro">${I.cadeado(18)}</span><div><b>Sem login nem cadastro</b><small>Use na hora da dúvida, sem criar conta.</small></div></div>
+    </div>
+  </section>`;
+
+TELAS.E1 = () => `<div class="caixa estreita">
+  <h1>O que você quer verificar?</h1>
+  <p class="apoio">Envie o print da cobrança ou cole o código Pix ou do boleto.</p>
+  <div class="soltar" id="soltar">
+    <span class="quadro maior">${I.camera(22)}</span>
+    <p>Envie um print ou arquivo da cobrança.</p>
+    <button class="botao" data-acao="arquivo" id="botao-arquivo">Escolher arquivo</button>
+    <p>Formatos aceitos: JPEG, PNG ou PDF (até 5 MB)<br>Seu arquivo não sai do aparelho.</p>
+    <p class="aviso-erro" id="aviso-arquivo" role="alert" hidden></p>
+  </div>
+  <div class="ou">ou</div>
+  <label class="rotulo" for="codigo">Cole o código Pix ou código do boleto</label>
+  <input class="campo" id="codigo" type="text" autocomplete="off" maxlength="6000" placeholder="00020126580014br.gov.bcb.pix…">
+  <div class="fim"><button class="botao" data-acao="colado">Verificar</button></div>
+</div>`;
+
+TELAS["E1-erro"] = () => `<div class="caixa estreita"><div class="cartao central">
+  <span class="sinal cinza">${arcos(40, ["#9EA2AE", "#C5C8D0"])}</span>
+  <h1>Não encontramos nenhum código de cobrança</h1>
+  <p class="apoio">Nenhuma cobrança foi analisada ainda. Verifique se a imagem está nítida, sem cortes e mostra a linha digitável, o código de barras ou o código Pix.</p>
+  <button class="botao" data-acao="verificar">Tentar de novo</button>
+</div></div>`;
+
+TELAS["E1-escolha"] = () => `<div class="caixa estreita">
+  <h1>Encontramos mais de um código de pagamento</h1>
+  <p class="apoio">Escolha qual cobrança deseja verificar primeiro. Você pode verificar a outra depois, se precisar.</p>
+  <div class="opcoes">${E.codigos.map((c, i) => {
+    const pix = c.tipo === "pix";
+    const titulo = `${c.rotulo}${c.valor != null ? " · " + brl(c.valor) : ""}`;
+    const sub = pix ? "Código copia e cola" + (c.valor == null ? " · Sem valor no código" : "")
+      : ["Linha digitável", c.banco && "Banco " + c.banco, c.vencimento && "Venc. " + dataBr(c.vencimento)].filter(Boolean).join(" · ");
+    return `<button class="cartao opcao" data-acao="escolher" data-i="${i}"><span class="quadro">${pix ? I.qr(20) : I.documento(20)}</span>
+      <div><b>${esc(titulo)}</b><small>${esc(sub)}</small></div>${I.seta(18)}</button>`;
+  }).join("")}</div>
+</div>`;
+
+const TIPOS = [["luz", "Luz"], ["agua", "Água"], ["telefone", "Telefone ou internet"], ["prefeitura", "Prefeitura ou IPTU"], ["multa", "Multa de trânsito"],
+  ["loja", "Compra online ou em loja"], ["servico", "Serviço avulso ou profissional"], ["outra", "Outra"]];
+const CANAIS = [["sms", "SMS"], ["whatsapp", "WhatsApp"], ["email", "E-mail"], ["ligacao", "Ligação"], ["outro", "Outro canal"]];
+const pilulas = (grupo, lista, atual, rotuloGrupo) => `<div class="pilulas" role="radiogroup" aria-label="${rotuloGrupo}">${lista.map(([v, nome]) =>
+  `<button class="pilula" role="radio" aria-checked="${atual === v}" data-acao="pilula" data-grupo="${grupo}" data-v="${v}">${nome}</button>`).join("")}</div>`;
+TELAS.E3 = () => `<div class="caixa estreita">
+  <h1>Do que se trata essa cobrança?</h1>
+  <p class="apoio escuro">Comparamos a sua escolha com o tipo de documento ou serviço identificado no código.</p>
+  ${pilulas("tipo", TIPOS, E.tipo, "Do que se trata essa cobrança?")}
+  <div class="divisor"></div>
+  <h2 class="pergunta-2">Por onde você recebeu essa cobrança?</h2>
+  ${pilulas("canal", CANAIS, E.canal, "Por onde você recebeu essa cobrança?")}
+  <div class="fim"><div><p class="aviso-erro" id="aviso-tipo" role="alert" hidden>Escolha do que se trata a cobrança para verificar.</p>
+    <button class="botao" data-acao="confirmar-tipo">Verificar</button></div></div>
+</div>`;
+
+TELAS.AN = () => `<div class="caixa estreita"><div class="cartao central" aria-live="polite">
+  <span class="sinal vivo">${arcos(40)}</span>
+  <h1>${E.demora ? "Ainda verificando…" : "Verificando…"}</h1>
+  ${E.demora ? `<button class="botao contorno" data-acao="cancelar">Cancelar</button>` : ""}
+</div></div>`;
+
+const FAIXA = { sinais: ["Sinais de golpe", I.escudoAlerta], sem_sinais: ["Sem sinais de golpe", I.escudo], nao_verificado: ["Não foi possível verificar", I.escudo] };
+TELAS.R = () => {
+  const r = E.resultado, [nomeFaixa, icone] = FAIXA[r.estado];
+  const itens = r.itens.map((i) => `<button class="item" data-acao="detalhes">
+      <span class="item-topo">${I[i.estado](18)}<b>${esc(i.titulo)}</b>${etiqueta(i.estado)}</span>
+      <p>${i.linhas.map(esc).join(" ")}</p></button>`).join("");
+  const passos = r.passos.map((p, n) => `<li><span class="numero">${n + 1}</span><div><b>${esc(p.titulo)}</b>${p.detalhe ? `<small>${esc(p.detalhe)}</small>` : ""}</div></li>`).join("");
+  const destaque = r.alerta
+    ? `<div class="alerta" role="alert">${I.bandeira(22)}<div><b>${esc(r.alerta.titulo)}</b><p>${esc(r.alerta.texto)}</p></div></div>`
+    : r.estado === "sinais" ? "" : `<div class="lembrete">${I.escudo(22)}<span>Nunca use o número ou o link da mensagem.</span></div>`;
+  return `<div class="caixa resultado">
+    <div class="faixa ${r.estado}" role="status">${icone(20)}<span>${nomeFaixa}</span></div>
+    <h1>${esc(r.titulo)}</h1>
+    ${r.resumo ? `<p class="apoio">${esc(r.resumo)}</p>` : ""}
+    <div class="colunas">
+      <div class="coluna">
+        <section class="cartao bloco"><h2>O que encontramos</h2><p>${esc(r.intro)} Abra um item para verificar os detalhes.</p>${itens}</section>
+        <div class="acoes largas"><button class="botao contorno" data-acao="detalhes">Verificar todos os detalhes</button>
+          <button class="botao" data-acao="compartilhar">${I.compartilhar(22)}Compartilhar</button></div>
+      </div>
+      <div class="coluna">
+        ${destaque}
+        <section class="cartao passos"><h2>${esc(r.titulo_passos)}</h2><ol>${passos}</ol>
+          <a class="elo forte" href="#F1" data-acao="faq">Tem mais dúvidas? Acesse nossa FAQ</a></section>
+      </div>
+    </div>
+  </div>`;
 };
 
-// ------------------------------------------------------------------ ações (pelo rótulo do botão, já com o texto final)
-function rotulo(el) {
-  if (el.dataset.toque) return el.dataset.toque;
-  if (el.getAttribute("aria-label")) return el.getAttribute("aria-label");
-  const f = folhas(el);
-  return txt(f[0] || el);
-}
-document.addEventListener("click", (ev) => {
-  const el = ev.target.closest("button, a, [data-toque]");
-  if (!el || !app.contains(el) || el.disabled) return;
-  if (el.tagName === "A") ev.preventDefault();
-  const r = rotulo(el);
-  const acao = ACOES[tela]?.[r] || ACOES["*"][r];
-  if (acao) acao(el);
-});
-document.addEventListener("keydown", (ev) => {
-  if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.("[data-toque]")) { ev.preventDefault(); ev.target.click(); }
-});
+TELAS["R-det"] = () => {
+  const r = E.resultado, [nomeFaixa, icone] = FAIXA[r.estado];
+  const quem = r.itens.find((i) => i.id === "quem");
+  return `<div class="caixa resultado">
+    <div class="faixa ${r.estado}">${icone(20)}<span>${nomeFaixa} · ${esc(r.titulo)}</span></div>
+    <h1>Todos os detalhes</h1>
+    <p class="apoio">Entenda cada verificação, com explicação simples, fonte consultada e horário.</p>
+    <div class="detalhes">${r.itens.map((i) => `<article class="cartao detalhe"><header><h2>${esc(i.titulo)}</h2>${etiqueta(i.estado)}</header>
+      <p>${esc(i.detalhe || i.linhas.join(" "))}</p><footer>Fonte: ${esc(i.fonte_detalhe || i.fonte)} · Consultado hoje, ${esc(r.consultado_em)}</footer></article>`).join("")}</div>
+    <button class="quem" data-acao="quem" aria-expanded="false" aria-controls="quem-corpo">
+      <span class="quem-topo">${I.lupa(22)}<div><b>Quem recebe, em detalhe</b><small>Saiba o que a gente lê do código e o que só o seu banco informa.</small></div><span class="chevron">${I.seta(18)}</span></span>
+      <div class="quem-corpo" id="quem-corpo" hidden>
+        <p><strong>No código:</strong> ${esc(quem ? quem.linhas.join(" ") : "o código não traz dados de quem recebe.")}</p>
+        <p><strong>No app do seu banco:</strong> o nome e o CNPJ ou CPF de quem vai receber aparecem antes da confirmação do pagamento. Se o nome for diferente do esperado, cancele.</p>
+      </div>
+    </button>
+    <div class="fim espaco"><button class="botao contorno" data-acao="voltar">Voltar ao resultado</button></div>
+  </div>`;
+};
 
+TELAS.F1 = () => `<div class="caixa leitura">
+  <h1>FAQ</h1>
+  <p class="apoio escuro">As principais dúvidas sobre possíveis golpes respondidas em uma tela.</p>
+  <div class="perguntas espaco" id="perguntas">${(E.faq || []).map((q, i) =>
+    `<button class="cartao pergunta" data-acao="pergunta" data-i="${i}"><span>${esc(q.pergunta)}</span>${I.seta(18)}</button>`).join("")}</div>
+</div>`;
+PREPARA.F1 = async () => {
+  if (E.faq) return;
+  try { E.faq = (await api("/ajuda")).perguntas; } catch { E.faq = []; }
+  if (tela === "F1") montar("F1", { manterFoco: true });
+};
+TELAS.F2 = () => { const q = E.pergunta; return `<div class="caixa leitura">
+  <span class="sobre forte">FAQ</span>
+  <h1 style="margin-top:14px">${esc(q.pergunta)}</h1>
+  <article class="cartao resposta">${q.resposta.split(/\n\n+/).map((p) => `<p>${esc(p)}</p>`).join("")}
+    <footer>Fonte: ${esc(q.fonte)}${q.revisado ? " · Revisado em " + esc(q.revisado) : ""}</footer></article>
+  <div class="acoes" style="align-items:center"><button class="botao neutro" data-acao="faq">Voltar às perguntas</button></div>
+</div>`; };
+
+TELAS.PV = () => `<div class="caixa leitura">
+  <h1>Sua privacidade</h1>
+  <p class="apoio escuro">O que acontece com o que você envia, em quatro pontos.</p>
+  <div class="destaque">${I.escudo(18)}<span>O arquivo fica no seu aparelho. Só analisamos o texto, sem seus dados pessoais.</span></div>
+  <p class="sobre forte espaco">Nossos compromissos</p>
+  <div class="cartao compromissos">
+    <div class="compromisso"><span class="quadro">${I.lupa(18)}</span><div><b>A leitura do arquivo acontece dentro do navegador</b><small>A imagem não é enviada para nenhum servidor.</small></div></div>
+    <div class="compromisso"><span class="quadro">${I.cadeado(18)}</span><div><b>CPF, telefone, e-mail e cartão são escondidos</b><small>A gente oculta esses dados antes de qualquer análise.</small></div></div>
+    <div class="compromisso"><span class="quadro">${I.menos(18)}</span><div><b>Não pedimos login nem cadastro</b><small>Use na hora da dúvida, sem criar conta.</small></div></div>
+    <div class="compromisso"><span class="quadro">${I.bandeira(18)}</span><div><b>Guardamos só o destino de pagamentos com sinais de golpe</b><small>Sua mensagem e seus dados ficam com você.</small></div></div>
+  </div>
+  <div class="acoes"><button class="botao grande" data-acao="verificar">Verificar uma cobrança</button></div>
+</div>`;
+
+TELAS.X0 = () => `<div class="caixa estreita"><div class="cartao central">
+  <span class="sinal cinza">${arcos(40, ["#9EA2AE", "#C5C8D0"])}</span>
+  <h1>Algo deu errado. Tente de novo.</h1>
+  <p class="apoio">Nada foi verificado. Nenhuma informação sua foi guardada.</p>
+  <button class="botao" data-acao="inicio">Voltar ao início</button>
+</div></div>`;
+
+// ------------------------------------------------------------------ ações
 const MENSAGEM = "Verifiquei uma cobrança no farol antigolpe. Pode verificar comigo?";
 /** Abre o compartilhamento do aparelho. A mensagem é fixa: não leva resultado, valor, chave nem link. */
 async function compartilhar() {
@@ -165,89 +279,35 @@ async function compartilhar() {
   if (navigator.share) { try { await navigator.share({ text: MENSAGEM }); return; } catch (e) { if (e.name === "AbortError") return; } }
   window.open("https://wa.me/?text=" + encodeURIComponent(MENSAGEM), "_blank", "noopener");
 }
-const recomecar = () => { E = novoEstado(); ir("H0"); };
-const verificar = () => { E = novoEstado(); ir("E1"); };
-const ACOES = { "*": {
-  "farol antigolpe": recomecar, Voltar: voltar, Menu: () => ir("MENU"), Fechar: voltar, FAQ: () => ir("F1"),
-  "Sua privacidade": () => ir("PV"), "Como funciona": () => ir("CF"),
-  "Verificar uma cobrança": verificar, "Verificar cobrança": verificar, "Verificar outra cobrança": verificar,
-  "Já pagou ou caiu num golpe? Saiba o que fazer": () => ir("F1"), "Tem mais dúvidas? Acesse nossa FAQ": () => ir("F1"),
-  "Voltar ao início": recomecar, "Voltar ao resultado": voltar, "Voltar às perguntas": () => ir("F1"),
-  "Verificar todos os detalhes": () => ir("R-det"), Compartilhar: compartilhar, arquivo: () => escolherArquivo(),
-} };
-const PREPARA = {};
-
-// ------------------------------------------------------------------ peças reaproveitadas do protótipo
-/** Troca um campo desenhado (div com texto de exemplo) por um campo de verdade, com o mesmo estilo. */
-function campo(el, { tipo = "input", valor = "", dica = "", modo = "text", rotuloAcessivel = "" } = {}) {
-  const c = document.createElement(tipo);
-  c.setAttribute("style", el.getAttribute("style") + ";outline:none;width:100%;font-family:inherit;display:block");
-  if (!/border:/.test(c.getAttribute("style"))) c.style.border = "0";
-  c.value = valor; c.placeholder = dica; c.setAttribute("aria-label", rotuloAcessivel || dica);
-  if (tipo === "input") { c.type = "text"; c.inputMode = modo; c.autocomplete = "off"; }
-  el.replaceWith(c);
-  return c;
+function comoFunciona() {
+  if (tela !== "H0") ir("H0");
+  document.getElementById("como-funciona")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
-/** Aviso escrito ao lado do botão, anunciado pelo leitor de tela. */
-function avisar(antesDe, texto) {
-  $("[data-aviso]")?.remove();
-  const n = document.createElement("p");
-  n.dataset.aviso = "1"; n.setAttribute("role", "alert"); n.textContent = texto;
-  n.setAttribute("style", "margin:0;font-size:14.5px;font-weight:700;color:#B54708");
-  antesDe.before(n);
-}
-/** Acha o grupo de pílulas ligado a um título: dentro do mesmo bloco (celular) ou logo depois dele (computador). */
-function grupoDe(h1) {
-  const ehGrupo = (d) => d && d.tagName === "DIV" && [...d.children].filter((c) => c.tagName === "SPAN" && /999px/.test(c.getAttribute("style") || "")).length >= 2;
-  return [...h1.parentElement.children].find(ehGrupo) || [h1.parentElement.nextElementSibling].find(ehGrupo);
-}
-/** Grupo de opções em pílula: usa a opção marcada e a desmarcada do protótipo como estilos. */
-function pilulas(grupo, valores, atual, aoEscolher) {
-  const itens = [...grupo.children].filter((e) => e.tagName === "SPAN");
-  const vezes = {};
-  itens.forEach((e) => { const st = e.getAttribute("style"); vezes[st] = (vezes[st] || 0) + 1; });
-  const marcada = itens.find((e) => vezes[e.getAttribute("style")] === 1) || itens[0]; // a opção marcada é a de estilo diferente
-  const livre = itens.find((e) => e !== marcada);
-  const estilos = { on: marcada.getAttribute("style"), off: livre.getAttribute("style") };
-  const pintar = () => itens.forEach((e, i) => {
-    const on = atual === valores[i];
-    e.setAttribute("style", on ? estilos.on : estilos.off);
-    e.setAttribute("role", "radio"); e.setAttribute("aria-checked", on); e.tabIndex = 0;
-    e.dataset.toque = "pilula"; e.dataset.i = i;
-  });
-  grupo.setAttribute("role", "radiogroup");
-  grupo.addEventListener("click", (ev) => {
-    const alvo = ev.target.closest("[data-toque='pilula']");
-    if (!alvo) return;
-    atual = valores[+alvo.dataset.i];
-    aoEscolher(atual); pintar();
-  });
-  pintar();
-}
-/** Linha de verificação (ícone + título + texto + etiqueta), copiada do protótipo no estado certo. */
-const COR_ESTADO = { nao_confere: "#FDECEA", confere: "#E7F4EC", atencao: "#FEF3E2", nao_verificavel: "#EEF1F4" };
-const NOME_ESTADO = { nao_confere: "Não confere", confere: "Confere", atencao: "Atenção", nao_verificavel: "Não verificável" };
-function modeloDeLinha(estado, v = versao()) {
-  for (const id of ["R1", "R1-pix", "R2", "R3"]) {
-    const linha = $$("section > div", modelo(id, v)).find((d) => d.children.length === 2 && d.children[0].tagName === "SPAN" &&
-      d.children[1].tagName === "DIV" && new RegExp(COR_ESTADO[estado], "i").test(d.children[0].getAttribute("style")));
-    if (linha) return linha;
-  }
-  return null;
-}
-function preencherPassos(lista, passos) {
-  const itens = $$("li", lista);
-  const completo = itens.find((li) => li.lastElementChild.children.length >= 2) || itens[0];
-  lista.innerHTML = "";
-  passos.forEach((p, i) => {
-    const li = completo.cloneNode(true);
-    li.firstElementChild.textContent = i + 1;
-    const [titulo, detalhe] = li.lastElementChild.children;
-    titulo.textContent = p.titulo;
-    if (detalhe) { if (p.detalhe) detalhe.textContent = p.detalhe; else detalhe.remove(); }
-    lista.appendChild(li);
-  });
-}
+const ACOES = {
+  inicio: () => { E = novoEstado(); ir("H0"); },
+  voltar, como: comoFunciona, faq: () => ir("F1"), privacidade: () => ir("PV"),
+  verificar: () => { E = novoEstado(); ir("E1"); },
+  arquivo: () => escolherArquivo(),
+  colado: () => { const c = $("#codigo"), v = c.value.trim(); if (v.length < 8) return c.focus(); entregarLeitura(mascarar(v)); },
+  escolher: (b) => { E.codigo = E.codigos[+b.dataset.i]; ir("E3"); },
+  pilula: (b) => {
+    E[b.dataset.grupo] = b.dataset.v;
+    b.parentElement.querySelectorAll(".pilula").forEach((p) => p.setAttribute("aria-checked", p === b));
+    if (b.dataset.grupo === "tipo") $("#aviso-tipo").hidden = true;
+  },
+  "confirmar-tipo": () => { if (E.tipo) verificarAgora(); else $("#aviso-tipo").hidden = false; },
+  cancelar: () => { verificacao?.abort(); ir("E3", { substituir: true }); },
+  detalhes: () => ir("R-det"),
+  compartilhar,
+  quem: (b) => { const aberto = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", !aberto); $("#quem-corpo").hidden = aberto; },
+  pergunta: (b) => { E.pergunta = E.faq[+b.dataset.i]; if (E.pergunta) ir("F2"); },
+};
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-acao]");
+  if (!el || !app.contains(el) || el.disabled) return;
+  if (el.tagName === "A") ev.preventDefault();
+  ACOES[el.dataset.acao]?.(el);
+});
 
 // ------------------------------------------------------------------ API
 async function api(caminho, corpo, sinal) {
@@ -352,7 +412,7 @@ async function lerNoAparelho(arquivo) {
   return { texto, qr };
 }
 
-// ------------------------------------------------------------------ enviar a cobrança
+// ------------------------------------------------------------------ enviar a cobrança e verificar
 function escolherArquivo() {
   let entrada = document.getElementById("arquivo");
   if (!entrada) {
@@ -362,11 +422,12 @@ function escolherArquivo() {
   }
   entrada.click();
 }
+function avisarArquivo(texto) { const a = $("#aviso-arquivo"); if (a) { a.textContent = texto; a.hidden = false; } }
 async function lerArquivo(arquivo) {
-  const botao = $("[data-toque='arquivo']");
-  if (!FORMATOS.includes(arquivo.type) && !arquivo.type.startsWith("image/")) return botao && avisar(botao, "Formato não aceito. Envie um arquivo JPEG, PNG ou PDF, ou cole o código.");
-  if (arquivo.size > LIMITE_ARQUIVO) return botao && avisar(botao, "O arquivo passa de 5 MB. Envie um arquivo menor ou cole o código.");
-  if (botao) { botao.disabled = true; botao.style.opacity = ".7"; nosDeTexto(botao).filter((n) => n.nodeValue.trim()).forEach((n) => (n.nodeValue = "Lendo o arquivo…")); }
+  if (!FORMATOS.includes(arquivo.type) && !arquivo.type.startsWith("image/")) return avisarArquivo("Formato não aceito. Envie um arquivo JPEG, PNG ou PDF, ou cole o código.");
+  if (arquivo.size > LIMITE_ARQUIVO) return avisarArquivo("O arquivo passa de 5 MB. Envie um arquivo menor ou cole o código.");
+  const botao = $("#botao-arquivo");
+  if (botao) { botao.disabled = true; botao.textContent = "Lendo o arquivo…"; }
   try {
     const { texto, qr } = await lerNoAparelho(arquivo);
     await entregarLeitura(mascarar(texto), qr ? [qr] : []);
@@ -382,57 +443,26 @@ async function entregarLeitura(texto, codigos = []) {
     ir("E3");
   } catch (e) { console.warn(e); ir("X0"); }
 }
-
 PREPARA.E1 = () => {
-  const botao = achar("button", "Enviar print");
-  botao.dataset.toque = "arquivo";
-  // No computador, o cartão do arquivo também aceita arrastar
-  const cartao = botao.closest("div[style*='border-radius:2']");
-  if (cartao) {
-    cartao.addEventListener("dragover", (ev) => { ev.preventDefault(); cartao.style.outline = "3px solid rgba(30,156,191,.6)"; });
-    cartao.addEventListener("dragleave", () => { cartao.style.outline = ""; });
-    cartao.addEventListener("drop", (ev) => { ev.preventDefault(); cartao.style.outline = ""; const arq = ev.dataTransfer.files[0]; if (arq) lerArquivo(arq); });
-  }
-  const alvo = $$("div").find((d) => !d.children.length && txt(d).startsWith("00020126580014"));
-  const c = campo(alvo, { dica: "00020126580014br.gov.bcb.pix…", rotuloAcessivel: "Código Pix ou código do boleto" });
-  c.id = "codigo"; c.maxLength = 6000;
-  c.addEventListener("keydown", (ev) => { if (ev.key === "Enter") ACOES.E1.Verificar(); });
+  const area = $("#soltar"); // no computador, a área do arquivo também aceita arrastar
+  area.addEventListener("dragover", (ev) => { ev.preventDefault(); area.classList.add("sobre-ele"); });
+  area.addEventListener("dragleave", () => area.classList.remove("sobre-ele"));
+  area.addEventListener("drop", (ev) => { ev.preventDefault(); area.classList.remove("sobre-ele"); const arq = ev.dataTransfer.files[0]; if (arq) lerArquivo(arq); });
+  $("#codigo").addEventListener("keydown", (ev) => { if (ev.key === "Enter") ACOES.colado(); });
 };
-ACOES.E1 = { Verificar: () => { const v = $("#codigo").value.trim(); if (v.length < 8) return $("#codigo").focus(); entregarLeitura(mascarar(v)); } };
-ACOES["E1-erro"] = { "Tentar de novo": () => ir("E1") };
-PREPARA["E1-escolha"] = () => {
-  const botoes = $$("button").filter((b) => /R\$/.test(txt(b)));
-  const base = botoes[0], pai = base.parentElement;
-  botoes.forEach((b) => b.remove());
-  E.codigos.forEach((c, i) => {
-    const b = base.cloneNode(true), f = folhas(b);
-    const extra = c.tipo === "boleto" && c.banco ? ` · Banco ${c.banco}` + (c.vencimento ? ` · Venc. ${dataBr(c.vencimento)}` : "") : "";
-    f[0].textContent = c.rotulo; f[1].textContent = (c.valor != null ? brl(c.valor) : "Sem valor no código") + extra;
-    b.dataset.toque = "escolher"; b.dataset.i = i;
-    pai.appendChild(b);
-  });
-};
-ACOES["E1-escolha"] = { escolher: (b) => { E.codigo = E.codigos[+b.dataset.i]; ir("E3"); } };
 
-// ------------------------------------------------------------------ tipo de cobrança, canal e espera
-const TIPOS = ["luz", "agua", "telefone", "prefeitura", "multa", "loja", "servico", "outra"];
-const CANAIS = ["sms", "whatsapp", "email", "ligacao", "outro"];
-PREPARA.E3 = () => {
-  const grupos = $$("h1").map(grupoDe);
-  pilulas(grupos[0], TIPOS, E.tipo, (v) => { E.tipo = v; $("[data-aviso]")?.remove(); });
-  pilulas(grupos[1], CANAIS, E.canal, (v) => { E.canal = v; });
-};
 let verificacao = null;
-ACOES.E3 = { Verificar: (botao) => (E.tipo ? verificarAgora() : avisar(botao, "Escolha do que se trata a cobrança para verificar.")) };
 async function verificarAgora() {
+  E.demora = false;
   ir("AN");
   verificacao = new AbortController();
   const inicio = Date.now();
-  const demora = setTimeout(() => { if (tela === "AN") montarSemHistorico("AN-demora"); }, 8000);
+  const demora = setTimeout(() => { if (tela === "AN") { E.demora = true; montar("AN", { manterFoco: true }); } }, 8000);
   try {
     // Vai só o que foi lido da mensagem. Sem valor ou data escritos, não há comparação.
     const r = await api("/conferir", { codigo: E.codigo.codigo, tipo_cobranca: E.tipo, canal: E.canal || "outro", escrito: E.escrito }, verificacao.signal);
     await new Promise((ok) => setTimeout(ok, Math.max(0, 900 - (Date.now() - inicio))));
+    if (tela !== "AN") return;
     if (r.formato === "invalido") return ir("E1-erro", { substituir: true });
     E.resultado = r;
     ir("R", { substituir: true });
@@ -440,118 +470,8 @@ async function verificarAgora() {
     if (e.name !== "AbortError") { console.warn(e); ir("X0", { substituir: true }); }
   } finally { clearTimeout(demora); }
 }
-function montarSemHistorico(id) { montar(id); history.replaceState({ id: "E3" }, "", "#" + id); }
-const semEtapas = () => $("section")?.remove(); // a lista de etapas do protótipo saiu: fica só "Verificando…"
-PREPARA.AN = semEtapas; PREPARA["AN-demora"] = semEtapas;
-const cancelar = () => { verificacao?.abort(); ir("E3", { substituir: true }); };
-ACOES.AN = { Voltar: cancelar };
-ACOES["AN-demora"] = { Cancelar: cancelar, Voltar: cancelar };
-
-// ------------------------------------------------------------------ resultados
-PREPARA.R = () => {
-  const r = E.resultado, v = app.dataset.v;
-  $("h1").textContent = r.titulo;
-  $("h1").parentElement.querySelector("p").textContent = r.resumo;
-  // Alerta da base do farol: só aparece quando o destino já foi registrado. Fica antes da lista.
-  let alerta = $$("[role='alert']").find((a) => txt(a).startsWith("Golpe parecido"));
-  if (r.alerta && !alerta) { alerta = $("[role='alert']", modelo("R1", v)).cloneNode(true); (secao("O que encontramos") || $("section")).before(alerta); }
-  if (alerta) {
-    if (r.alerta) { const f = folhas(alerta); f[0].textContent = r.alerta.titulo; f[1].textContent = r.alerta.texto; secao("O que encontramos")?.before(alerta); }
-    else alerta.remove();
-  }
-  // O que encontramos
-  const cartao = secao("O que encontramos");
-  if (cartao) {
-    cartao.querySelector("p").textContent = r.intro + " Abra um item para verificar os detalhes.";
-    $$(":scope > div", cartao).forEach((d) => d.remove());
-    r.itens.forEach((item, i) => {
-      const d = modeloDeLinha(item.estado, v).cloneNode(true);
-      const [titulo, texto, etiqueta] = d.children[1].children;
-      titulo.textContent = item.titulo;
-      linhas(texto, item.linhas);
-      etiqueta.textContent = NOME_ESTADO[item.estado]; // o estado vai sempre escrito, nunca só na cor
-      d.style.borderBottom = i === r.itens.length - 1 ? "0" : "";
-      d.dataset.toque = "detalhes"; d.tabIndex = 0; d.setAttribute("role", "button");
-      cartao.appendChild(d);
-    });
-  }
-  // Passos. O modelo de "sem sinais" não traz a lista: ela vem do modelo de "não foi possível verificar".
-  let passos = secao("O que fazer agora");
-  if (!passos && r.passos.length) {
-    passos = secao("O que fazer agora", modelo("R3", v)).cloneNode(true);
-    $$("a", passos).forEach((a) => a.remove());
-    achar("button", "Ver todos os detalhes").before(passos);
-  }
-  if (passos) {
-    if (!r.passos.length) passos.remove();
-    else { $("h2", passos).textContent = r.titulo_passos; preencherPassos($("ol", passos), r.passos); }
-  }
-};
-ACOES.R = { detalhes: () => ir("R-det") };
-PREPARA["R-det"] = () => {
-  const r = E.resultado, v = app.dataset.v;
-  const etiquetaDe = (estado) => { const e = modeloDeLinha(estado, "m").children[1].lastElementChild.cloneNode(true); e.textContent = NOME_ESTADO[estado]; return e; };
-  const fonteDe = (item) => `Fonte: ${item.fonte_detalhe || item.fonte} · Consultado hoje, ${r.consultado_em}`;
-  const grade = $$("div").find((d) => /display:grid/.test(d.getAttribute("style") || ""));
-  if (grade) { // computador: duas colunas de cartões, cada um com a etiqueta de estado ao lado do título
-    $("h1").parentElement.querySelector("p").textContent = `${r.titulo}. ${r.resumo}`;
-    const colunas = [...grade.children], cartoes = colunas.flatMap((c) => [...c.children]);
-    const novos = r.itens.map((item) => {
-      const c = cartoes[0].cloneNode(true);
-      const [icone, corpo] = c.children, [cabeca, texto, fonte] = corpo.children;
-      const novoIcone = modeloDeLinha(item.estado, v).children[0].cloneNode(true);
-      novoIcone.style.width = icone.style.width; novoIcone.style.height = icone.style.height; novoIcone.style.borderRadius = icone.style.borderRadius;
-      icone.replaceWith(novoIcone);
-      cabeca.firstElementChild.textContent = item.titulo;
-      cabeca.lastElementChild.replaceWith(etiquetaDe(item.estado));
-      texto.textContent = item.detalhe || item.linhas.join(" "); fonte.textContent = fonteDe(item);
-      return c;
-    });
-    cartoes.forEach((c) => c.remove());
-    novos.forEach((c, n) => colunas[n % colunas.length].appendChild(c));
-    return;
-  }
-  $("h1").textContent = r.titulo; $("h1").parentElement.querySelector("p").textContent = r.resumo;
-  const cartoes = $$("section");
-  const novos = r.itens.map((item) => {
-    const c = cartoes[0].cloneNode(true);
-    c.querySelector("span").outerHTML = modeloDeLinha(item.estado, v).children[0].outerHTML;
-    const t = folhas(c);
-    t[0].textContent = `${item.titulo} · ${NOME_ESTADO[item.estado]}`; t[1].textContent = item.detalhe || item.linhas.join(" "); t[2].textContent = fonteDe(item);
-    return c;
-  });
-  novos.forEach((c) => cartoes[0].before(c));
-  cartoes.forEach((c) => c.remove());
-};
-
-// ------------------------------------------------------------------ FAQ
-async function carregarFaq() {
-  if (!E.faq) { try { E.faq = (await api("/ajuda")).perguntas; } catch { E.faq = []; } }
-  return E.faq;
-}
-PREPARA.F1 = () => {
-  const cartao = $("section"), botoes = $$("button", cartao);
-  const pintar = (lista) => {
-    if (!lista.length) return;
-    const base = botoes[0];
-    $$("button", cartao).forEach((b) => b.remove());
-    lista.forEach((q, i) => { const b = base.cloneNode(true); folhas(b)[0].textContent = q.pergunta; b.dataset.toque = "pergunta"; b.dataset.i = i; b.style.borderBottom = i === lista.length - 1 ? "0" : ""; cartao.appendChild(b); });
-  };
-  botoes.forEach((b, i) => { b.dataset.toque = "pergunta"; b.dataset.i = i; });
-  carregarFaq().then((lista) => tela === "F1" && pintar(lista));
-};
-ACOES.F1 = { pergunta: async (b) => { const lista = await carregarFaq(); E.pergunta = lista[+b.dataset.i]; if (E.pergunta) ir("F2"); } };
-PREPARA.F2 = () => {
-  const q = E.pergunta;
-  $("h1").textContent = q.pergunta;
-  const cartao = $("section"), ps = $$("p", cartao), partes = q.resposta.split(/\n\n+/);
-  ps[0].textContent = partes[0];
-  if (partes[1]) ps[1].textContent = partes.slice(1).join(" "); else { ps[1].previousElementSibling?.remove(); ps[1].remove(); }
-  folhas(cartao).filter((f) => txt(f).startsWith("Fonte:")).forEach((f) => { f.textContent = "Fonte: " + q.fonte + (q.revisado ? ` · Revisado em ${q.revisado}` : ""); });
-};
 
 // ------------------------------------------------------------------ início
-const inicial = new URLSearchParams(location.search).get("tela");
-if (inicial && TELAS[inicial]) { app.dataset.v = TELAS[inicial][versao()] ? versao() : "m"; app.dataset.tela = inicial; app.innerHTML = TELAS[inicial][app.dataset.v]; } // só para comparar com o protótipo
-else { history.replaceState({ id: "H0" }, "", "#H0"); montar("H0"); }
+history.replaceState({ id: "H0" }, "", "#H0");
+montar("H0");
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
