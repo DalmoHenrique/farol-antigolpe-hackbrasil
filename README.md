@@ -1,6 +1,6 @@
 # farol antigolpe
 
-Confira um boleto ou um Pix antes de pagar.
+Verifique um boleto ou um Pix antes de pagar.
 
 Projeto do [Hack Brasil 2026](https://hackbrasil.com/), trilha **Cibersegurança**.
 
@@ -20,64 +20,61 @@ Golpe com boleto e Pix falso é dos mais comuns no Brasil. A pessoa recebe uma c
 
 ## O que o farol faz
 
-A pessoa manda o print da cobrança ou cola o código, e o farol confere o que está **gravado no próprio código** contra o que ela diz que está pagando:
+A pessoa envia o print ou o PDF da cobrança, ou cola o código, e informa do que se trata (luz, água, compra, serviço). O farol compara isso com o que está **gravado no próprio código**:
 
-- **Pix:** o tipo da chave combina com o tipo de cobrança? O código foi gerado por um sistema ou montado à mão? O valor bate?
-- **Boleto de conta ou imposto:** o setor gravado no código é o mesmo da conta? O valor escrito é o mesmo do código? O CNPJ existe na Receita?
-- **Boleto de banco:** valor e vencimento batem com o código? O banco existe?
+- **Pix:** o tipo da chave combina com o tipo de cobrança? O código foi gerado por um sistema ou feito à mão? O valor bate?
+- **Boleto de arrecadação** (contas e tributos): o setor gravado no código é o mesmo da conta? O valor escrito é o mesmo do código?
+- **Boleto comum de banco:** o tipo de cobrança usa esse tipo de boleto? Valor e vencimento batem com o código?
 
-O resultado é sempre um destes três: **sinais de golpe**, **sem sinais** ou **não verificado**. O farol nunca diz que algo é seguro, e o nome de quem recebe nunca é usado como critério, porque não está no código de barras e, no Pix, é um texto livre que qualquer pessoa escreve.
+O resultado é sempre um destes três: **sinais de golpe**, **sem sinais de golpe** ou **não foi possível verificar**. O farol nunca diz que algo é seguro nem afirma que é golpe, e não confirma quem recebe o dinheiro: esse nome só o app do banco informa.
 
 Também tem:
 
-- **Jornada de dados:** para quem passou código, senha, dados do cartão ou foto de documento. Quatro perguntas e os passos certos, na ordem.
-- **Assistente** por texto e por voz, para dúvidas sobre golpes.
-- **Painel interno**, onde a equipe revisa os relatos. Nenhum caso entra na base sem a decisão de uma pessoa.
+- **Base do farol:** quando a verificação encontra sinais de golpe, o destino do pagamento é guardado em hash. Quem verificar outra cobrança com o mesmo destino recebe o alerta "Golpe parecido já identificado". O registro é automático e vale 90 dias.
+- **FAQ:** cinco perguntas sobre o que fazer depois de pagar, com fonte e data de revisão.
+
+O que ficou fora desta entrega: consulta à Receita Federal, jornada de pedido de dados, assistente, voz, relato e painel da equipe. As versões que tinham essas partes estão no histórico do repositório.
 
 ## Como testar
 
-O site abre sem cadastro nem login. Para não precisar de uma cobrança de verdade, use um destes prints fictícios em "Pagar alguma coisa":
+O site abre sem cadastro nem login. Para não precisar de uma cobrança de verdade, use um destes exemplos fictícios em "Verificar cobrança" e escolha "Luz":
 
-- [conta de luz com boleto](https://project-5ad7775d-4962-452d-a49.web.app/exemplos/print-conta-de-luz.png)
-- [cobrança com Pix](https://project-5ad7775d-4962-452d-a49.web.app/exemplos/print-pix.png)
-
-O [painel interno](https://project-5ad7775d-4962-452d-a49.web.app/painel/) pede uma conta da equipe. O acesso para jurados foi enviado junto com a submissão.
+- [conta de luz com boleto adulterado](https://project-5ad7775d-4962-452d-a49.web.app/exemplos/conta-energia-sul.png)
+- [conta de luz com boleto que confere](https://project-5ad7775d-4962-452d-a49.web.app/exemplos/conta-energia-sul-correta.png)
+- [conta de luz com Pix para chave de CPF](https://project-5ad7775d-4962-452d-a49.web.app/exemplos/conta-energia-sul-pix.png)
 
 ## Como funciona por dentro
 
 ```
 navegador (public/)                         Google Cloud
 ──────────────────                          ────────────
-print → QR Code (jsQR) e OCR (Tesseract)
+print ou PDF → QR Code (jsQR), OCR (Tesseract) e PDF.js
 dados pessoais escondidos no aparelho
         │
         │  /api/**  (mesmo domínio)
         ▼
 Firebase Hosting ──────────────────────▶  Cloud Run: boleto-api (FastAPI)
-                                            ├─ conferência por regras (Pix e boleto)
-                                            ├─ Gemini: assistente por texto e voz
-                                            ├─ Text-to-Speech: "ouvir resposta"
-                                            └─ Firestore: relatos, casos e métricas
+                                            ├─ verificação por regras (Pix e boleto)
+                                            └─ Firestore: base do farol e contadores
 ```
 
-- A **leitura do print** acontece toda no aparelho da pessoa: a imagem não sai do celular. Para a API vão só o texto lido e os códigos.
-- A **IA não confere cobranças.** Quem decide são as regras em `api/conferencia.py`, que têm teste automático. O Gemini fica só no assistente, que tira dúvidas sobre golpes.
-- **Privacidade:** CPF, telefone e e-mail são escondidos antes de qualquer envio, e a API repete essa limpeza. O áudio do assistente não é guardado.
+- A **leitura do arquivo** acontece toda no aparelho da pessoa: a imagem ou o PDF não saem dele. Para a API vão só o texto lido e os códigos.
+- **Quem decide são regras fixas**, em `api/conferencia.py`, com teste automático. Não há IA nem consulta a serviços de fora no caminho da verificação.
+- **Privacidade:** CPF, telefone, e-mail e cartão são escondidos antes de qualquer envio, e a API repete essa limpeza. Do que a pessoa envia, nada é guardado. O destino de um pagamento com sinais de golpe entra na base só como hash com sal (o sal fica no Secret Manager).
 
 ## Estrutura
 
 ```
 api/                 back-end (FastAPI, Cloud Run)
-  conferencia.py     motor de conferência do Pix e do boleto
+  conferencia.py     motor de verificação do Pix e do boleto
   pix.py, boleto.py  leitura dos códigos, sem IA
-  consultas.py       CNPJ e bancos na BrasilAPI
-  ia.py, voz.py      assistente (Gemini) e Text-to-Speech
+  dados.py           base do farol e contadores (Firestore)
+  faq.json           perguntas da FAQ
   main.py            rotas da API
   tests/             testes e amostras fictícias
 public/              site (Firebase Hosting)
-  app.js             jornadas e assistente
+  app.js             jornada, textos finais e leitura no aparelho
   telas.js           telas geradas a partir do protótipo
-  painel/            painel interno da equipe
 tools/               gerador das telas e servidor local
 docs/                protótipos, identidade visual e versões anteriores
 infra/               Terraform do acesso do GitHub ao Google Cloud
@@ -91,8 +88,8 @@ infra/               Terraform do acesso do GitHub ao Google Cloud
 ```bash
 cd api
 pip install -r requirements-dev.txt
-ESCUDO_FIRESTORE=0 python -m pytest tests -q       # testes, com dados em memória
-uvicorn main:app --reload --port 8080               # precisa de credenciais do Google Cloud
+ESCUDO_FIRESTORE=0 python -m pytest tests -q                          # testes, com dados em memória
+ESCUDO_FIRESTORE=0 FAROL_SAL=local uvicorn main:app --port 8080       # API local, sem Google Cloud
 ```
 
 No Windows (PowerShell), os testes rodam com:
@@ -104,7 +101,8 @@ $env:ESCUDO_FIRESTORE = "0"; python -m pytest tests -q
 **Site**
 
 ```bash
-python tools/servidor_local.py     # serve public/ e repassa /api/** para a API no ar
+python tools/servidor_local.py                                    # serve public/ e repassa /api/** para a API no ar
+FAROL_API=http://127.0.0.1:8080 python tools/servidor_local.py    # ou para a API local
 ```
 
 Se o protótipo mudar, as telas são geradas de novo com `python tools/gerar_telas.py`.
@@ -125,7 +123,7 @@ O trabalho do dia a dia vai para a `develop` por PR. A `main` só recebe o que j
 
 ## Stack
 
-Python 3.12 · FastAPI · Google Cloud Run · Firebase Hosting e Authentication · Firestore · Gemini (Vertex AI) · Cloud Text-to-Speech · Tesseract.js · jsQR · Terraform · GitHub Actions
+Python 3.12 · FastAPI · Google Cloud Run · Firebase Hosting · Firestore · Secret Manager · PDF.js · Tesseract.js · jsQR · Terraform · GitHub Actions
 
 ## Time
 

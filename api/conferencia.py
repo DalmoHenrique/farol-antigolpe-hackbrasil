@@ -1,50 +1,54 @@
-"""Motor do farol antigolpe: confere uma cobrança pelo PRÓPRIO CÓDIGO (Pix ou boleto).
+"""Motor do farol antigolpe: verifica uma cobrança pelo PRÓPRIO CÓDIGO (Pix ou boleto).
 
 A regra central: comparar o que a pessoa informou (tipo de cobrança, valor e vencimento escritos)
 com o que está gravado no código. O nome de quem recebe nunca é critério, porque não está no código
 de barras e, no Pix, é texto livre de quem monta a cobrança.
 
+Não há consulta a serviços de fora: tudo sai do código ou da base do farol.
+
 Três resultados possíveis: "sinais" (sinais de golpe), "sem_sinais" e "nao_verificado".
-Nunca dizemos que é seguro nem afirmamos que é golpe. Fonte externa fora do ar vira
-"não verificável", nunca "não confere".
+O farol nunca diz que é seguro nem afirma que é golpe.
 """
 from __future__ import annotations
 
 import asyncio
 import re
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from dataclasses import dataclass
+from datetime import date
 from typing import Literal
 
-import httpx
 from pydantic import BaseModel, Field
 
 import dados
 import pix as pixlib
-from config import USER_AGENT, agora_brasilia
-from consultas import consultar_banco, consultar_cnpj, parse_data_iso
 from boleto import decodificar, formatar_cnpj, so_digitos
+from config import agora_brasilia
 from privacidade import RE_LINHA, RE_NUMERAO, mascarar
 
 NAO_CONFERE, ATENCAO, CONFERE, NAO_VERIFICAVEL = "nao_confere", "atencao", "confere", "nao_verificavel"
-EMPRESA_NOVA_DIAS = 180
 VENCIDO_HA_MUITO_DIAS = 365
 
 TIPOS = {
     "luz": "conta de luz", "agua": "conta de água", "telefone": "conta de telefone ou internet",
-    "prefeitura": "cobrança da prefeitura", "multa": "multa", "loja": "compra em loja",
-    "servico": "serviço de alguém", "outra": "",
+    "prefeitura": "cobrança da prefeitura", "multa": "multa de trânsito", "loja": "compra online ou em loja",
+    "servico": "serviço avulso ou profissional", "outra": "",
 }
 # 2ª posição do boleto de arrecadação (FEBRABAN): setor de quem cobra
-SETORES = {"1": "prefeitura", "2": "água e saneamento", "3": "energia e gás", "4": "telefone",
+SETORES = {"1": "prefeitura", "2": "água e saneamento", "3": "energia elétrica", "4": "telefone",
            "5": "órgão público", "6": "carnê ou cobrança de empresa", "7": "multa de trânsito", "9": "uso do banco"}
 SETOR_ESPERADO = {"luz": {"3"}, "agua": {"2"}, "telefone": {"4"}, "prefeitura": {"1", "5"},
                   "multa": {"7", "5", "1"}, "loja": {"6"}, "servico": {"6"}}
 TIPOS_DE_EMPRESA = {"luz", "agua", "telefone", "prefeitura", "multa"}  # quem cobra é sempre empresa ou órgão
+# Boleto comum de banco: conta de luz e de água nunca usam; prefeitura e órgão de trânsito quase nunca.
+# Provedor de internet, loja e prestador cobram assim, então nesses tipos o formato não é sinal.
+BANCARIO_NAO_CONFERE = {"luz", "agua"}
+BANCARIO_ATENCAO = {"prefeitura", "multa"}
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
          "outubro", "novembro", "dezembro"]
 RE_VALOR = re.compile(r"R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})")
 RE_DATA = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
+CANAL = "Procure quem está cobrando por um canal que você já conhecia."
+AVISO = "Nunca use o número ou o link da mensagem."
 
 
 class Escrito(BaseModel):
@@ -68,7 +72,6 @@ class Item:
     fonte: str            # etiqueta curta (versão computador)
     detalhe: str = ""     # texto da tela "todos os detalhes"
     fonte_detalhe: str = ""
-    linhas_w: list[str] = field(default_factory=list)
 
 
 def brl(valor: float) -> str:
@@ -84,23 +87,23 @@ def identificar(codigo: str) -> str:
 
 
 def resumo_do_codigo(codigo: str) -> dict | None:
-    """O que dá para mostrar na tela 'Confira o que lemos', lido só do código."""
+    """O que dá para mostrar na tela de escolha, lido só do código."""
     tipo = identificar(codigo)
     if tipo == "pix":
         p = pixlib.decodificar(codigo)
         return {"tipo": "pix", "rotulo": "Pix", "codigo": pixlib.limpar(codigo), "valido": p.valido,
-                "valor": p.valor, "banco": None, "vencimento": None, "nome_no_codigo": p.nome}
+                "valor": p.valor, "banco": None, "vencimento": None}
     if tipo == "boleto":
         b = decodificar(codigo)
         venc = b.vencimento() if b.tipo == "bancario" else None
         return {"tipo": "boleto", "rotulo": "Boleto", "codigo": so_digitos(codigo), "valido": b.valido,
                 "valor": b.valor or None, "banco": b.banco_codigo if b.tipo == "bancario" else None,
-                "vencimento": venc.isoformat() if venc else None, "nome_no_codigo": ""}
+                "vencimento": venc.isoformat() if venc else None}
     return None
 
 
 def ler_texto(texto: str, codigos_extras: list[str] | None = None) -> dict:
-    """Acha os códigos de pagamento e o que está ESCRITO (valor e vencimento) num texto já sem dados pessoais."""
+    """Acha os códigos de pagamento válidos e o que está ESCRITO (valor e vencimento) num texto já sem dados pessoais."""
     texto = mascarar(texto)
     achados: list[str] = [c for c in (codigos_extras or []) if identificar(c)]
     achados += [pixlib.limpar(m.group()) for m in pixlib.RE_PIX.finditer(texto)]
@@ -114,7 +117,8 @@ def ler_texto(texto: str, codigos_extras: list[str] | None = None) -> dict:
     vistos: dict[str, dict] = {}
     for c in achados:
         r = resumo_do_codigo(c)
-        if r and r["codigo"] not in vistos:
+        # código com dígito verificador ou CRC errado é erro de leitura ou de cópia: não segue para a verificação
+        if r and r["valido"] and r["codigo"] not in vistos:
             vistos[r["codigo"]] = r
     resto = RE_NUMERAO.sub(" ", RE_LINHA.sub(" ", pixlib.RE_PIX.sub(" ", texto)))
     m_valor = RE_VALOR.search(resto)
@@ -130,24 +134,12 @@ def ler_texto(texto: str, codigos_extras: list[str] | None = None) -> dict:
             "escrito": {"valor": valor, "vencimento": venc.isoformat() if venc else None}}
 
 
-def _cnpj_matriz(raiz8: str) -> str:
-    """Monta o CNPJ da matriz (0001) a partir dos 8 primeiros dígitos, calculando os verificadores."""
-    base = raiz8 + "0001"
-
-    def dv(numeros: str, pesos: list[int]) -> str:
-        resto = sum(int(a) * b for a, b in zip(numeros, pesos)) % 11
-        return "0" if resto < 2 else str(11 - resto)
-
-    d1 = dv(base, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
-    return base + d1 + dv(base + d1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
-
-
 def mascarar_chave(chave: str, tipo: str) -> str:
     d = so_digitos(chave)
     if tipo == "cpf":
         return f"***.{d[3:6]}.{d[6:9]}-**"
     if tipo == "cnpj":
-        return formatar_cnpj(d)
+        return formatar_cnpj(d) if len(d) == 14 else chave[:2] + "…"
     if tipo == "telefone":
         return f"({d[-11:-9]}) *****-**{d[-2:]}" if len(d) >= 10 else "telefone"
     if tipo == "email":
@@ -156,316 +148,262 @@ def mascarar_chave(chave: str, tipo: str) -> str:
     return chave[:4] + "…"
 
 
-def _ha(inicio: date, hoje: date) -> str:
-    dias = (hoje - inicio).days
-    return f"há {dias} dias" if dias < 365 else f"há {dias // 365} anos" if dias >= 730 else "há 1 ano"
-
-
-def _ha_meses(inicio: date, hoje: date) -> str:
-    dias = (hoje - inicio).days
-    meses = max(dias // 30, 1)
-    return f"há {dias} dias" if dias < 30 else "há 1 mês" if meses == 1 else f"há {meses} meses"
-
-
-async def _item_cnpj(client, cnpj: str, hoje: date, indicadores: list[str]) -> Item:
-    """CNPJ de quem recebe, na Receita. A idade é o sinal; o nome nunca é comparado."""
-    indicadores.append("cnpj:" + cnpj)
-    estado, emp = await consultar_cnpj(client, cnpj)
-    fonte = "Receita Federal"
-    if estado == "erro":
-        return Item("quem", "Quem recebe", ["Não conseguimos consultar o CNPJ de quem recebe agora."], NAO_VERIFICAVEL, fonte,
-                    "A consulta à Receita Federal não respondeu. Sem ela, este item fica sem conferência.", fonte)
-    if estado == "nao_encontrado":
-        return Item("quem", "Quem recebe", ["O CNPJ de quem recebe não existe na Receita Federal."], NAO_CONFERE, fonte,
-                    f"O código traz o CNPJ {formatar_cnpj(cnpj)}, que não foi encontrado na Receita Federal.", fonte)
-    situacao = (emp.get("descricao_situacao_cadastral") or "").upper()
-    inicio = parse_data_iso(emp.get("data_inicio_atividade"))
-    aviso_nome = "O nome de quem recebe não aparece no código: só o banco mostra esse nome, na hora de confirmar."
-    if situacao and situacao != "ATIVA":
-        return Item("quem", "Quem recebe", [f"O CNPJ de quem recebe está com situação {situacao.lower()} na Receita Federal."],
-                    NAO_CONFERE, fonte, f"CNPJ com situação {situacao.lower()}. {aviso_nome}", fonte)
-    if inicio and (hoje - inicio).days < EMPRESA_NOVA_DIAS:
-        dias = (hoje - inicio).days
-        return Item("quem", "Quem recebe", [f"O CNPJ de quem recebe foi aberto há {dias} dias."], NAO_CONFERE, fonte,
-                    f"CNPJ aberto há {dias} dias. {aviso_nome}", fonte, linhas_w=[f"Empresa aberta {_ha_meses(inicio, hoje)}."])
-    return Item("quem", "Quem recebe", ["O CNPJ de quem recebe está ativo na Receita Federal."], CONFERE, fonte,
-                f"CNPJ ativo na Receita Federal{', aberto ' + _ha(inicio, hoje) if inicio else ''}. {aviso_nome}", fonte)
-
-
-def _item_valor(escrito: float | None, no_codigo: float | None, origem: str) -> Item | None:
-    fonte, fonte_det = "Escrito e código", f"{origem} e print"
+def _item_valor(escrito: float | None, no_codigo: float | None, formato: str) -> Item | None:
     if no_codigo is None:
         return None
-    if escrito is None or abs(escrito - no_codigo) < 0.005:
-        return Item("valor", "Valor", [f"Está escrito {brl(no_codigo)}.", "O código cobra o mesmo."], CONFERE, fonte,
-                    f"O valor gravado no código é {brl(no_codigo)}, o mesmo da mensagem.", fonte_det)
-    return Item("valor", "Valor", [f"Está escrito {brl(escrito)}.", f"O código cobra {brl(no_codigo)}."], NAO_CONFERE, fonte,
-                f"A mensagem mostra {brl(escrito)}. O valor gravado no código é {brl(no_codigo)}. "
-                "Quem paga paga o valor do código, não o da mensagem.", fonte_det)
+    onde = "O código Pix" if formato == "pix" else "O código de barras"
+    fonte, fonte_det = "Escrito e código", "Mensagem e código"
+    if escrito is None:
+        # Sem o valor escrito não há comparação: a linha só informa o valor do código
+        return Item("valor", "Valor", [f"{onde} cobra {brl(no_codigo)}.", "Não foi possível ler o valor escrito na mensagem."],
+                    NAO_VERIFICAVEL, "Código", f"O valor gravado no código é {brl(no_codigo)}. Sem o valor escrito na mensagem, "
+                    "não há com o que comparar. Antes de pagar, verifique o valor no app do banco.", "Código")
+    if abs(escrito - no_codigo) < 0.005:
+        return Item("valor", "Valor", [f"O valor no código ({brl(no_codigo)}) bate com o valor escrito na mensagem."], CONFERE,
+                    fonte, f"O valor gravado no código é {brl(no_codigo)}, o mesmo da mensagem.", fonte_det)
+    return Item("valor", "Valor", [f"A mensagem mostra {brl(escrito)}.", f"{onde} cobra {brl(no_codigo)}."], NAO_CONFERE, fonte,
+                f"O código grava o valor real ({brl(no_codigo)}), diferente do valor escrito na mensagem ({brl(escrito)}). "
+                "Quem paga, paga o valor do código.", fonte_det)
 
 
-def _item_vencimento(escrito: date | None, no_codigo: date | None, hoje: date, origem: str) -> Item | None:
+def _item_vencimento(escrito: date | None, no_codigo: date | None, hoje: date) -> Item | None:
     if no_codigo is None:
         return None
-    fonte, fonte_det = "Escrito e código", f"{origem} e print"
+    fonte, fonte_det = "Escrito e código", "Estrutura da linha digitável"
     data = f"{no_codigo:%d/%m/%Y}"
     if escrito and escrito != no_codigo:
-        return Item("vencimento", "Vencimento", [f"Está escrito {escrito:%d/%m/%Y}.", f"O código traz {data}."], NAO_CONFERE,
+        return Item("vencimento", "Vencimento", [f"A mensagem mostra {escrito:%d/%m/%Y}.", f"O código traz {data}."], NAO_CONFERE,
                     fonte, f"A mensagem mostra {escrito:%d/%m/%Y}. A data gravada no código é {data}.", fonte_det)
     if (hoje - no_codigo).days > VENCIDO_HA_MUITO_DIAS:
         return Item("vencimento", "Vencimento", [f"O código traz {data}.", "É um boleto vencido há muito tempo."], ATENCAO,
                     fonte, f"A data gravada no código é {data}. Boleto antigo reemitido é um jeito comum de golpe.", fonte_det)
-    return Item("vencimento", "Vencimento", [f"Está escrito {data}.", "O código traz a mesma data."], CONFERE, fonte,
-                f"A data do código e a data da mensagem são a mesma: {data}.", fonte_det)
+    if escrito is None:
+        return None  # sem a data escrita não há o que comparar
+    return Item("vencimento", "Vencimento", [f"Data de vencimento ({data}) igual à da mensagem."], CONFERE, fonte,
+                f"A data gravada no código é a mesma da mensagem: {data}.", fonte_det)
+
+
+def _marcar_base(itens: list[Item], registrado: dict | None) -> None:
+    """Destino já registrado na base: a linha "Quem recebe" vira Atenção. Um "Não confere" da própria verificação fica como está."""
+    if not registrado:
+        return
+    texto = "O destino deste pagamento já apareceu em outra cobrança com sinais de golpe."
+    detalhe = (texto + " O registro é automático, feito pelo próprio farol. "
+               "O nome de quem recebe não está no código: só o app do banco informa.")
+    quem = next((i for i in itens if i.id == "quem"), None)
+    if quem is None:
+        itens.insert(0, Item("quem", "Quem recebe", [texto], ATENCAO, "Base do farol", detalhe, "Base do farol antigolpe"))
+    elif quem.estado != NAO_CONFERE:
+        quem.linhas, quem.estado, quem.fonte, quem.detalhe, quem.fonte_detalhe = [texto], ATENCAO, "Base do farol", detalhe, "Base do farol antigolpe"
 
 
 async def conferir(pedido: Pedido, hoje: date | None = None) -> dict:
     hoje = hoje or date.today()
     tipo_codigo = identificar(pedido.codigo)
     if not tipo_codigo:
-        return _invalido("Isso não parece um código Pix nem uma linha de boleto.")
-    async with httpx.AsyncClient(timeout=6, headers={"User-Agent": USER_AGENT}) as client:
-        if tipo_codigo == "pix":
-            return await _conferir_pix(client, pedido, hoje)
-        return await _conferir_boleto(client, pedido, hoje)
+        return _invalido()
+    resultado, indicadores = _conferir_pix(pedido, hoje) if tipo_codigo == "pix" else _conferir_boleto(pedido, hoje)
+    if resultado["formato"] == "invalido":
+        return resultado
+    itens: list[Item] = resultado.pop("_itens")
+    registrado = await asyncio.to_thread(dados.destino_registrado, indicadores, hoje)  # o Firestore é síncrono
+    _marcar_base(itens, registrado)
+    final = _montar(resultado, itens, registrado, pedido.tipo_cobranca, hoje)
+    # Registro automático: só quando a própria verificação encontrou algo que não confere.
+    # Um destino que está só na base não gera novo registro, senão um erro se confirmaria sozinho.
+    if final["estado"] == "sinais" and indicadores:
+        sinais = [i.id for i in itens if i.estado == NAO_CONFERE]
+        await asyncio.to_thread(dados.registrar_destino, indicadores, sinais, pedido.tipo_cobranca, final["formato"], hoje)
+    return final
 
 
-def _invalido(motivo: str) -> dict:
-    return {"estado": "nao_verificado", "formato": "invalido", "titulo": "Na dúvida, não pague",
-            "resumo": f"Este código não é válido. {motivo} Não conferimos mais nada.", "confirmado": None,
-            "intro": "", "itens": [], "passos": _passos("nao_verificado", "boleto", False), "quem": None, "relato": None}
+def _invalido() -> dict:
+    return {"estado": "nao_verificado", "formato": "invalido", "titulo": "Na dúvida, não pague", "resumo": "",
+            "alerta": None, "intro": "", "itens": [], "passos": [], "titulo_passos": ""}
 
 
 # ---------------------------------------------------------------- Pix
-async def _conferir_pix(client, pedido: Pedido, hoje: date) -> dict:
+def _conferir_pix(pedido: Pedido, hoje: date) -> tuple[dict, list[str]]:
     p = pixlib.decodificar(pedido.codigo)
     if not p.valido:
-        return _invalido(p.erros[0] if p.erros else "")
+        return _invalido(), []
     tipo = pedido.tipo_cobranca
-    nome_tipo = TIPOS[tipo]
-    informou = f"Você informou uma {nome_tipo}." if tipo in ("luz", "agua", "telefone", "prefeitura", "multa", "loja") \
-        else "Você informou um serviço de alguém." if tipo == "servico" else ""
     itens: list[Item] = []
-    indicadores = [dados.hash_chave(p.chave)] if p.chave else []
+    indicadores = [h for h in [dados.hash_destino("pix", p.chave)] if h] if p.chave else []
     fonte = "Código Pix"
-    falhou_fonte = False
+    para = f" para uma {TIPOS[tipo]}" if tipo in TIPOS_DE_EMPRESA else ""
+    nome_banco = "O nome de quem recebe não está no código: verifique no app do banco."
 
-    # 1. Quem recebe: tipo da chave (campo 26). É estrutural, não dá para falsificar.
-    chave = {"cpf": "uma chave de CPF, de pessoa", "cnpj": "uma chave de CNPJ, de empresa", "telefone": "uma chave de telefone",
-             "email": "uma chave de e-mail", "aleatoria": "uma chave aleatória"}.get(p.tipo_chave, "")
+    # 1. Quem recebe: tipo da chave (campo 26). É estrutural: quem monta o código não consegue disfarçar.
     if p.dinamico and not p.chave:
-        itens.append(Item("quem", "Quem recebe", ["O código não mostra a chave de quem recebe.",
-                                                   "Ele aponta para uma cobrança gerada por uma instituição de pagamento."],
-                          NAO_VERIFICAVEL, fonte, "Em cobrança gerada por sistema, a chave fica na instituição, não no código.", fonte))
+        itens.append(Item("quem", "Quem recebe", ["O código não traz a chave de quem recebe.", nome_banco], NAO_VERIFICAVEL, fonte,
+                          "Em cobrança gerada por sistema, a chave fica na instituição de pagamento, e não no código.", fonte))
     elif p.tipo_chave == "cpf":
-        if tipo in TIPOS_DE_EMPRESA or tipo == "loja":
-            estado = NAO_CONFERE if tipo in TIPOS_DE_EMPRESA else ATENCAO
-            itens.append(Item("quem", "Quem recebe", [informou, f"O código manda o dinheiro para {chave}."], estado, fonte,
-                              f"{informou} Esse tipo de cobrança é pago para empresas, e esta chave é de pessoa.", fonte))
+        chave = f"A chave gravada no código é um CPF ({mascarar_chave(p.chave, 'cpf')})"
+        if tipo in TIPOS_DE_EMPRESA:
+            itens.append(Item("quem", "Quem recebe", [f"{chave}{para}."], NAO_CONFERE, fonte,
+                              f"Você informou {TIPOS[tipo]}. Esse tipo de cobrança é pago para empresas ou órgãos, e esta chave é de uma pessoa.", fonte))
+        elif tipo == "loja":
+            itens.append(Item("quem", "Quem recebe", [f"{chave}.", "Lojas costumam receber em chave de empresa."], ATENCAO, fonte,
+                              "A chave é de uma pessoa. Loja pequena pode receber assim, e golpe também.", fonte))
         elif tipo == "servico":
-            itens.append(Item("quem", "Quem recebe", ["O código manda o dinheiro para uma chave de CPF, de pessoa.",
-                                                       "Isso é comum em serviço de autônomo."], CONFERE, fonte,
-                              "Diarista, pintor e autônomo costumam receber em chave de CPF.", fonte))
+            itens.append(Item("quem", "Quem recebe", [f"{chave}.", "Isso é comum em serviço de autônomo. " + nome_banco], NAO_VERIFICAVEL, fonte,
+                              "Diarista, pintor e autônomo costumam receber em chave de CPF. O código não informa o nome da pessoa.", fonte))
         else:
-            itens.append(Item("quem", "Quem recebe", [f"O código manda o dinheiro para {chave}."], NAO_VERIFICAVEL, fonte,
-                              "Sem saber que tipo de cobrança é, não dá para dizer se esta chave combina.", fonte))
+            itens.append(Item("quem", "Quem recebe", [f"{chave}.", nome_banco], NAO_VERIFICAVEL, fonte,
+                              "Sem saber que tipo de cobrança é, não há como dizer se esta chave combina.", fonte))
     elif p.tipo_chave == "cnpj":
-        item = await _item_cnpj(client, so_digitos(p.chave), hoje, indicadores)
-        if item.estado == CONFERE:
-            item.linhas = ["O código manda o dinheiro para uma chave de CNPJ, de empresa.", "O CNPJ está ativo na Receita Federal."]
-        falhou_fonte = item.estado == NAO_VERIFICAVEL
-        itens.append(item)
-    elif chave:
-        itens.append(Item("quem", "Quem recebe", [f"O código manda o dinheiro para {chave}.",
-                                                   "Ela não diz se é de pessoa ou de empresa."], NAO_VERIFICAVEL, fonte,
-                          "Chave de telefone, e-mail ou aleatória não indica quem é o dono.", fonte))
+        itens.append(Item("quem", "Quem recebe", [f"A chave gravada no código é um CNPJ ({mascarar_chave(p.chave, 'cnpj')}).", nome_banco],
+                          NAO_VERIFICAVEL, fonte, "A chave é de uma empresa. O código não informa qual empresa: só o app do banco informa o nome.", fonte))
+    elif p.tipo_chave:
+        nome = {"telefone": "um telefone", "email": "um e-mail", "aleatoria": "uma chave aleatória"}.get(p.tipo_chave, "uma chave")
+        itens.append(Item("quem", "Quem recebe", [f"A chave gravada no código é {nome}.", nome_banco], NAO_VERIFICAVEL, fonte,
+                          "Chave de telefone, de e-mail ou aleatória não indica se é de pessoa ou de empresa.", fonte))
 
     # 2. Como o código foi criado: campo 01 (11 = estático, 12 = dinâmico)
+    detalhe_estatico = "Código estático pode ser montado por qualquer pessoa, em qualquer app de banco."
     if p.dinamico or p.iniciacao == "12":
-        itens.append(Item("criado", "Como o código foi criado", ["O código foi gerado por um sistema de cobrança."], CONFERE, fonte,
+        itens.append(Item("criado", "Como o código foi criado", ["Código gerado por um sistema de cobrança (Pix dinâmico)."], CONFERE, fonte,
                           "Código dinâmico só existe com conta em instituição autorizada a gerar cobranças.", fonte))
     elif tipo in TIPOS_DE_EMPRESA:
-        itens.append(Item("criado", "Como o código foi criado", ["O código foi montado à mão.",
-                                                                  "Cobranças de empresa costumam ser geradas pelo sistema delas."],
-                          NAO_CONFERE, fonte, "Código estático pode ser montado por qualquer pessoa, em qualquer app de banco.", fonte))
+        itens.append(Item("criado", "Como o código foi criado", ["Código feito à mão (Pix estático), fora de um sistema de cobrança de empresa."],
+                          NAO_CONFERE, fonte, detalhe_estatico + " Empresas e órgãos geram a cobrança no sistema deles.", fonte))
     elif tipo == "loja":
-        itens.append(Item("criado", "Como o código foi criado", ["O código foi montado à mão.",
-                                                                  "Lojas pequenas usam isso, mas golpes também."], ATENCAO, fonte,
-                          "Código estático pode ser montado por qualquer pessoa, em qualquer app de banco.", fonte))
-    else:
-        itens.append(Item("criado", "Como o código foi criado", ["O código foi montado à mão.",
-                                                                  "É o comum em cobrança de pessoa para pessoa."],
-                          CONFERE if tipo == "servico" else NAO_VERIFICAVEL, fonte,
-                          "Código estático pode ser montado por qualquer pessoa, em qualquer app de banco.", fonte))
+        itens.append(Item("criado", "Como o código foi criado", ["Código feito à mão (Pix estático).", "Lojas pequenas usam, e golpes também."],
+                          ATENCAO, fonte, detalhe_estatico, fonte))
 
     # 3. Valor: campo 54. A ausência também é sinal.
     if p.valor is None:
-        if pedido.escrito.valor is not None:
-            itens.append(Item("valor", "Valor", [f"Está escrito {brl(pedido.escrito.valor)}.",
-                                                  "O código não traz valor: quem paga digita o quanto quiser."], ATENCAO, fonte,
-                              "Sem valor no código, o valor da mensagem não está garantido em lugar nenhum.", "Código Pix e print"))
+        itens.append(Item("valor", "Valor", ["O código Pix não traz um valor fixo.", "Quem paga define o valor."], ATENCAO, fonte,
+                          "Sem valor no código, o valor da mensagem não está garantido em lugar nenhum.", fonte))
     else:
-        item = _item_valor(pedido.escrito.valor, p.valor, "Código Pix")
-        if item:
-            itens.append(item)
+        itens.append(_item_valor(pedido.escrito.valor, p.valor, "pix"))
 
-    confirmado = await asyncio.to_thread(dados.golpe_confirmado, indicadores)  # o Firestore é síncrono
-    estado = _estado_geral(itens, confirmado, tipo)
-    quem = {
-        "tipo_chave": {"cpf": "CPF", "cnpj": "CNPJ", "telefone": "Telefone", "email": "E-mail", "aleatoria": "Aleatória"}.get(p.tipo_chave, "Não informada"),
-        "chave": mascarar_chave(p.chave, p.tipo_chave) if p.chave else "não vem no código",
-        "criado": "Gerado por sistema" if (p.dinamico or p.iniciacao == "12") else "Montado à mão",
-        "valor": brl(p.valor) if p.valor is not None else "não vem no código",
-        "estados": {i.id: i.estado for i in itens},
-        "explica": (f"{informou} " if informou else "") + (
-            "Esse tipo de cobrança é pago para empresas, e esta chave é de pessoa. Isso não prova que é golpe, mas é o tipo "
-            "de troca que aparece em quase todo boleto e Pix adulterado." if p.tipo_chave == "cpf" and tipo in TIPOS_DE_EMPRESA
-            else "O código mostra o tipo da chave, mas não o nome de quem recebe."),
-    }
-    destino = f"Chave {quem['tipo_chave']} {quem['chave']}" if p.chave else "Pix gerado por sistema"
-    resumo = {"sinais": "O código Pix da mensagem não combina com o tipo de cobrança que você informou.",
-              "sem_sinais": "Não encontramos sinais de golpe. Isso não quer dizer que a cobrança é verdadeira. "
-                            "No app do banco, confira o nome de quem vai receber antes de confirmar.",
-              "nao_verificado": "O código Pix não diz quem recebe o dinheiro. Fale com quem está cobrando por um canal que você já conhecia."}[estado]
-    if estado == "sinais" and not any(i.estado == NAO_CONFERE for i in itens):
-        resumo = "O destino deste pagamento já apareceu em um golpe confirmado pela nossa equipe."
-    return _montar(estado, "pix", resumo, "Lemos o código Pix da mensagem. O nome de quem recebe não está dentro dele.",
-                   itens, confirmado, hoje, falhou_fonte, quem,
-                   {"destino": destino, "tipo": "Pix", "tipo_cobranca": tipo, "canal": pedido.canal, "indicadores": indicadores,
-                    "achados": [f"{i.titulo}: {' '.join(i.linhas)}" for i in itens if i.estado in (NAO_CONFERE, ATENCAO)]})
+    base = {"formato": "pix", "_itens": itens,
+            "intro": "Analisamos a estrutura do código Pix e comparamos com o tipo de cobrança informado.",
+            "resumo_sinais": "O código Pix da mensagem não combina com o tipo de cobrança que você informou.",
+            "resumo_nv": f"O código Pix não informa quem recebe o dinheiro. {CANAL}"}
+    return base, indicadores
 
 
 # ---------------------------------------------------------------- boleto
-async def _conferir_boleto(client, pedido: Pedido, hoje: date) -> dict:
+def _conferir_boleto(pedido: Pedido, hoje: date) -> tuple[dict, list[str]]:
     b = decodificar(pedido.codigo)
     if b.tipo == "invalido" or not b.valido:
-        return _invalido("Os dígitos de conferência não batem: a linha foi alterada ou copiada com erro.")
+        return _invalido(), []
     tipo = pedido.tipo_cobranca
     itens: list[Item] = []
     indicadores: list[str] = []
-    falhou_fonte = False
     barras = b.codigo_barras or ""
     fonte = "Lido no código de barras"
+    informou = f"Você informou {TIPOS[tipo]}." if tipo != "outra" else ""
 
     if b.tipo == "arrecadacao":
         setor = barras[1]
         nome_setor = SETORES.get(setor, "outro tipo de cobrança")
-        # 1. Tipo de cobrança: o dado mais forte que temos em qualquer formato
+        # 1. Tipo de cobrança: o dado mais forte que existe em qualquer formato
         if tipo != "outra":
-            informou = f"Você informou {TIPOS[tipo]}."
-            det = ("Boletos de conta e de imposto dizem, no próprio código, de que setor são: luz, água, telefone, "
-                   f"prefeitura ou multa. {informou} ")
+            det = "Boletos de conta e de imposto são de arrecadação: começam com o dígito 8 e trazem, no próprio código, o setor de quem cobra. "
             if setor in SETOR_ESPERADO.get(tipo, set()):
-                itens.append(Item("tipo", "Tipo de cobrança", [informou, "O código confirma."], CONFERE, fonte,
-                                  det + f"O código deste boleto é do setor de {nome_setor}.", "Código de barras"))
+                itens.append(Item("tipo", "Tipo de cobrança", [f"Boleto de arrecadação compatível com o setor de {nome_setor}."], CONFERE,
+                                  fonte, det + f"{informou} O código deste boleto é do setor de {nome_setor}.", "Estrutura da linha digitável (FEBRABAN)"))
             else:
-                itens.append(Item("tipo", "Tipo de cobrança", [informou, "O código de barras é de outro tipo de cobrança."],
-                                  NAO_CONFERE, fonte, det + "O código deste boleto traz outro setor.", "Código de barras",
-                                  linhas_w=[informou, "O código é de outro tipo de cobrança."]))
+                itens.append(Item("tipo", "Tipo de cobrança", [informou, f"O código é de boleto de {nome_setor}."], NAO_CONFERE, fonte,
+                                  det + f"{informou} O código deste boleto é do setor de {nome_setor}.", "Estrutura da linha digitável (FEBRABAN)"))
         # 2. Valor (posições 5 a 15, quando a 3ª posição indica valor em reais)
-        item = _item_valor(pedido.escrito.valor, b.valor, "Código de barras")
-        if item:
-            itens.append(item)
-        # 3. Quem recebe: o CNPJ só vem em parte dos modelos (segmento 6)
-        if setor == "6":
-            item = await _item_cnpj(client, _cnpj_matriz(barras[15:23]), hoje, indicadores)
-            falhou_fonte = item.estado == NAO_VERIFICAVEL
-            itens.append(item)
-        else:
-            indicadores.append(f"arrec:{setor}-{barras[15:19]}")
-            itens.append(Item("quem", "Quem recebe", ["Este modelo de código não traz o CNPJ de quem recebe."], NAO_VERIFICAVEL,
-                              "Receita Federal", "Neste modelo, o código identifica o órgão ou a empresa por um número de convênio, "
-                              "e não pelo CNPJ. O nome de quem recebe só aparece no app do banco.", "Código de barras"))
-        # 4. Vencimento: fica no campo livre, no padrão de cada órgão. Só comparamos quando a data escrita aparece nele.
+        itens.append(_item_valor(pedido.escrito.valor, b.valor, "boleto"))
+        # 3. Quem recebe: o código identifica quem cobra por um número de convênio. Este destino não entra na base:
+        #    o convênio é da empresa ou do órgão verdadeiro, e marcá-lo atingiria as contas legítimas.
+        itens.append(Item("quem", "Quem recebe", ["O nome de quem recebe não está no código.", "Verifique o nome no app do banco antes de pagar."],
+                          NAO_VERIFICAVEL, fonte, "Neste tipo de boleto, o código identifica quem cobra por um número de convênio, e não pelo nome. "
+                          "O nome de quem recebe só o app do banco informa.", "Estrutura da linha digitável (FEBRABAN)"))
+        # 4. Vencimento: fica no campo livre, no padrão de cada órgão. Só há comparação quando a data escrita aparece nele.
         venc = pedido.escrito.vencimento
         if venc and (f"{venc:%Y%m%d}" in barras[19:] or f"{venc:%d%m%Y}" in barras[19:]):
-            itens.append(_item_vencimento(venc, venc, hoje, "Código de barras"))
-        intro = "Comparamos o que está escrito com o que está gravado no código de barras."
-        destino = next((f"CNPJ {formatar_cnpj(i[5:])}" for i in indicadores if i.startswith("cnpj:")),
-                       f"Boleto de {nome_setor}, convênio {barras[15:19]}")
-        rotulo = "Boleto de arrecadação"
+            itens.append(_item_vencimento(venc, venc, hoje))
+        resumo_nv = f"Não foi possível comparar tudo o que o código traz com a mensagem. {CANAL}"
     else:
         # Boleto comum de banco: o formato mais pobre. Não traz setor, CNPJ nem nome.
-        indicadores.append("boleto:" + dados.hash_chave(barras[19:44])[4:])
-        itens.append(Item("quem", "Quem recebe", ["Este tipo de boleto não guarda quem recebe dentro do código."], NAO_VERIFICAVEL,
-                          "Receita Federal", "O boleto comum de banco traz banco, valor e vencimento, e para por aí. "
-                          "O nome impresso vem do mesmo papel que um golpista montaria.", "Código de barras"))
-        item = _item_valor(pedido.escrito.valor, b.valor, "Código de barras")
-        if item:
-            itens.append(item)
-        item = _item_vencimento(pedido.escrito.vencimento, b.vencimento(pedido.escrito.vencimento, hoje), hoje, "Código de barras")
-        if item:
-            itens.append(item)
-        banco = await consultar_banco(client, b.banco_codigo) if b.banco_codigo else None
-        if banco:
-            itens.append(Item("banco", "Banco que emitiu", ["O código começa com um banco que existe e está em funcionamento."],
-                              CONFERE, fonte, f"O código começa com {b.banco_codigo}, de {banco.get('fullName') or banco.get('name')}.",
-                              "Código de barras e lista de bancos"))
-        else:
-            itens.append(Item("banco", "Banco que emitiu", ["Não achamos o banco deste código na lista de bancos."], NAO_VERIFICAVEL,
-                              fonte, f"O código começa com {b.banco_codigo}. A lista pública de bancos não respondeu ou não tem esse número.",
-                              "Código de barras e lista de bancos"))
-            falhou_fonte = True
-        intro = "Comparamos o que está escrito com o que está gravado no código de barras."
-        destino = f"Boleto do banco {b.banco_codigo}"
-        rotulo = "Boleto"
+        indicadores = [h for h in [dados.hash_destino("boleto", barras[19:44])] if h]
+        det = ("Contas de luz e de água usam boletos de arrecadação, que começam com o dígito 8 e identificam o setor. "
+               "Este código é um boleto comum de banco.")
+        if tipo in BANCARIO_NAO_CONFERE:
+            itens.append(Item("tipo", "Tipo de cobrança", [informou, f"O código é de boleto comum de banco, e {TIPOS[tipo]} usa outro tipo de boleto."],
+                              NAO_CONFERE, fonte, det, "Estrutura da linha digitável (FEBRABAN)"))
+        elif tipo in BANCARIO_ATENCAO:
+            itens.append(Item("tipo", "Tipo de cobrança", [informou, "O código é de boleto comum de banco. Prefeituras e órgãos de trânsito costumam usar outro tipo de boleto."],
+                              ATENCAO, fonte, "Tributos e multas costumam vir em boleto de arrecadação, que começa com o dígito 8. "
+                              "Este código é um boleto comum de banco. Alguns órgãos usam os dois tipos.", "Estrutura da linha digitável (FEBRABAN)"))
+        itens.append(_item_valor(pedido.escrito.valor, b.valor, "boleto"))
+        itens.append(_item_vencimento(pedido.escrito.vencimento, b.vencimento(pedido.escrito.vencimento, hoje), hoje))
+        itens.append(Item("quem", "Quem recebe", ["Este tipo de boleto não guarda quem recebe dentro do código."], NAO_VERIFICAVEL, fonte,
+                          "O boleto comum de banco traz banco, valor e vencimento, e para por aí. "
+                          "O nome de quem recebe só o app do banco informa.", "Estrutura da linha digitável (FEBRABAN)"))
+        resumo_nv = f"Não foi possível identificar quem recebe o dinheiro por este tipo de boleto. {CANAL}"
 
-    confirmado = await asyncio.to_thread(dados.golpe_confirmado, indicadores)  # o Firestore é síncrono
-    estado = _estado_geral(itens, confirmado, tipo)
-    resumo = {"sinais": "O que está escrito na mensagem não bate com o que está no código de barras.",
-              "sem_sinais": "Não encontramos sinais de golpe. Isso não quer dizer que a cobrança é verdadeira. "
-                            "No app do banco, confira o nome de quem vai receber antes de confirmar.",
-              "nao_verificado": "Este tipo de boleto não diz quem recebe o dinheiro. Fale com quem está cobrando por um canal que você já conhecia."}[estado]
-    if estado == "sinais" and not any(i.estado == NAO_CONFERE for i in itens):
-        resumo = "O destino deste pagamento já apareceu em um golpe confirmado pela nossa equipe."
-    return _montar(estado, "boleto", resumo, intro, itens, confirmado, hoje, falhou_fonte, None,
-                   {"destino": destino, "tipo": rotulo, "tipo_cobranca": tipo, "canal": pedido.canal, "indicadores": indicadores,
-                    "achados": [f"{i.titulo}: {' '.join(i.linhas)}" for i in itens if i.estado in (NAO_CONFERE, ATENCAO)]})
+    base = {"formato": "boleto", "_itens": [i for i in itens if i],
+            "intro": "Comparamos a mensagem e as suas respostas com os dados reais gravados no código.",
+            "resumo_sinais": "O que está escrito na mensagem não bate com o que está gravado no código de barras.",
+            "resumo_nv": resumo_nv}
+    return base, indicadores
 
 
 # ---------------------------------------------------------------- montagem
-def _estado_geral(itens: list[Item], confirmado: dict | None, tipo: str) -> str:
+def _estado_geral(itens: list[Item], formato: str, tipo: str) -> str:
     estados = {i.id: i.estado for i in itens}
-    if confirmado or NAO_CONFERE in estados.values():
+    if NAO_CONFERE in estados.values():
         return "sinais"
-    # Sem tipo declarado não há o que comparar; e sem saber quem recebe, o resultado honesto é "não verificado".
-    if tipo == "outra" or estados.get("quem") == NAO_VERIFICAVEL or not itens:
-        return "nao_verificado"
-    return "sem_sinais"
+    # "Sem sinais" só existe em boleto, com o tipo de cobrança e o valor comparados e batendo.
+    # No Pix o código não diz quem recebe; sem tipo informado ou sem valor lido não há o que comparar.
+    if (formato == "boleto" and ATENCAO not in estados.values() and estados.get("tipo") == CONFERE
+            and estados.get("valor") == CONFERE and estados.get("vencimento", CONFERE) == CONFERE):
+        return "sem_sinais"
+    return "nao_verificado"
 
 
-def _passos(estado: str, formato: str, falhou_fonte: bool) -> list[dict]:
-    canal = {"titulo": "Procure quem está cobrando por um canal que você já conhecia.",
-             "detalhe": "Nunca use o número ou o link da mensagem."}
+def _passos(estado: str, formato: str) -> tuple[str, list[dict]]:
+    canal = {"titulo": CANAL, "detalhe": AVISO}
     if estado == "sinais" and formato == "pix":
-        return [{"titulo": "Não pague e não copie o código.", "detalhe": ""}, canal,
-                {"titulo": "Já pagou? Ligue para seu banco agora e peça a devolução (MED).",
-                 "detalhe": "Quanto antes, maior a chance de recuperar."}]
+        return "O que fazer agora", [
+            {"titulo": "Não pague e não copie o código Pix para o aplicativo do banco.", "detalhe": ""}, canal,
+            {"titulo": "Já pagou? Procure seu banco agora e peça a devolução (MED).", "detalhe": "Quanto antes, maior a chance de recuperar."}]
     if estado == "sinais":
-        return [{"titulo": "Não pague e não clique.", "detalhe": ""}, canal,
-                {"titulo": "Já pagou? Avise seu banco agora.",
-                 "detalhe": "Depois, faça um boletim de ocorrência e guarde o boleto e o comprovante."}]
+        return "O que fazer agora", [
+            {"titulo": "Não pague o boleto e não abra links da mensagem.", "detalhe": ""}, canal,
+            {"titulo": "Já pagou? Avise seu banco agora.",
+             "detalhe": "Faça um boletim de ocorrência e guarde o boleto e o comprovante de pagamento."}]
     if estado == "nao_verificado":
-        passos = [{"titulo": "Não pague agora.", "detalhe": ""}, canal]
-        if falhou_fonte:
-            passos.append({"titulo": "Tente de novo mais tarde.", "detalhe": "A fonte que faltou pode voltar em alguns minutos."})
-        return passos
-    return []
+        return "O que fazer agora", [{"titulo": "Não pague agora.", "detalhe": ""}, canal]
+    return "Atenção antes de pagar", [
+        {"titulo": "Desconfie de cobranças vindas de números desconhecidos ou com descontos inesperados.", "detalhe": ""},
+        {"titulo": "Gere o boleto ou o código Pix você mesmo, por um canal que você já conhecia.", "detalhe": ""},
+        {"titulo": "Verifique o nome e o CNPJ ou CPF de quem vai receber na tela do seu banco.",
+         "detalhe": "Se notar qualquer diferença, cancele o pagamento e procure quem está cobrando por um canal que você já conhecia."}]
 
 
-def _montar(estado, formato, resumo, intro, itens, confirmado, hoje, falhou_fonte, quem, relato) -> dict:
-    titulo = {"sinais": "Não pague esta cobrança", "sem_sinais": "Confira no banco antes de pagar",
+def _montar(base: dict, itens: list[Item], registrado: dict | None, tipo: str, hoje: date) -> dict:
+    formato = base["formato"]
+    estado = _estado_geral(itens, formato, tipo)
+    titulo = {"sinais": "Não pague esta cobrança", "sem_sinais": "Verifique no banco antes de pagar",
               "nao_verificado": "Na dúvida, não pague"}[estado]
-    texto_confirmado = None
-    if confirmado:
-        quando = confirmado.get("confirmado_em")
-        mes = "neste mês" if isinstance(quando, datetime) and (quando.year, quando.month) == (hoje.year, hoje.month) \
-            else f"em {MESES[quando.month - 1]}" if isinstance(quando, datetime) else "recentemente"
-        texto_confirmado = f"Já identificamos um golpe com este mesmo destino do pagamento {mes}."
+    resumo = {"sinais": base["resumo_sinais"], "nao_verificado": base["resumo_nv"],
+              "sem_sinais": "Não identificamos sinais de golpe. Isso não garante que a cobrança seja legítima. "
+                            "Antes de pagar no app do banco, verifique o nome de quem vai receber."}[estado]
+    alerta = None
+    if registrado:
+        ano, mes = (int(x) for x in str(registrado.get("mes", f"{hoje:%Y-%m}")).split("-"))
+        quando = "neste mês" if (ano, mes) == (hoje.year, hoje.month) else f"em {MESES[mes - 1]}"
+        alerta = {"titulo": "Golpe parecido já identificado",
+                  "texto": f"Já identificamos sinais de golpe em outra cobrança com este mesmo destino do pagamento {quando}."}
+        if estado == "nao_verificado":
+            resumo = f"O destino deste pagamento já apareceu em outra cobrança com sinais de golpe. {CANAL}"
+    ordem = {NAO_CONFERE: 0, ATENCAO: 1, CONFERE: 2, NAO_VERIFICAVEL: 3}
+    titulo_passos, passos = _passos(estado, formato)
     return {
-        "estado": estado, "formato": formato, "titulo": titulo, "resumo": resumo, "confirmado": texto_confirmado,
-        "intro": intro, "quem": quem, "relato": relato, "passos": _passos(estado, formato, falhou_fonte),
+        "estado": estado, "formato": formato, "titulo": titulo, "resumo": resumo, "alerta": alerta,
+        "intro": base["intro"], "titulo_passos": titulo_passos, "passos": passos,
         "consultado_em": agora_brasilia().strftime("%H:%M"),
-        "itens": [{"id": i.id, "titulo": i.titulo, "linhas": [l for l in i.linhas if l], "linhas_w": i.linhas_w, "estado": i.estado,
-                   "fonte": i.fonte, "detalhe": i.detalhe, "fonte_detalhe": i.fonte_detalhe} for i in itens if i],
+        "itens": [{"id": i.id, "titulo": i.titulo, "linhas": [l for l in i.linhas if l], "estado": i.estado,
+                   "fonte": i.fonte, "detalhe": i.detalhe, "fonte_detalhe": i.fonte_detalhe}
+                  for i in sorted(itens, key=lambda i: ordem[i.estado])],
     }

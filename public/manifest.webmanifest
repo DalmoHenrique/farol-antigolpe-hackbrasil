@@ -1,7 +1,7 @@
 {
-  "name": "farol antigolpe · Confira antes de pagar",
+  "name": "farol antigolpe · Verifique antes de pagar",
   "short_name": "farol",
-  "description": "Confira uma cobrança por Pix ou boleto pelo próprio código, antes de pagar.",
+  "description": "Verifique uma cobrança por Pix ou boleto pelo próprio código, antes de pagar.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",

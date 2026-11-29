@@ -38,3 +38,17 @@ Depois, os valores de `terraform output` vão para as variáveis do repositório
 | `GCP_SERVICE_ACCOUNT` | saída `deployer_service_account` |
 
 Nenhum desses valores é segredo: sem um token do GitHub vindo deste repositório, eles não dão acesso a nada.
+
+## Segredo do sal (base do farol)
+
+O destino de um pagamento com sinais de golpe é guardado só como hash com sal. O sal fica no Secret Manager, no segredo `farol-sal`, e chega à API pela variável `FAROL_SAL`. Sem ela, a base fica desligada: a API não registra nem consulta destinos.
+
+Foi criado uma vez, fora do Terraform, para o valor não passar pelo estado:
+
+```bash
+python -c "import secrets,sys; sys.stdout.write(secrets.token_urlsafe(48))" | gcloud secrets create farol-sal --replication-policy=automatic --data-file=-
+gcloud secrets add-iam-policy-binding farol-sal --member="serviceAccount:boleto-api@PROJETO.iam.gserviceaccount.com" --role=roles/secretmanager.secretAccessor
+gcloud run services update boleto-api --region us-central1 --update-secrets FAROL_SAL=farol-sal:latest
+```
+
+Trocar o sal invalida todos os registros da base.
