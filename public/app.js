@@ -321,8 +321,10 @@ async function api(caminho, corpo, sinal) {
 
 // ------------------------------------------------------------------ privacidade: esconde dados pessoais antes de enviar
 const RE = {
-  pix: /000201[0-9A-Za-z\s.,:\/@*+\-_$%&()=?!;'#]{20,900}?6304[0-9A-Fa-f]{4}/g,
-  numerao: /\d(?:[\s.\-]{0,3}\d){43,60}/g,
+  // o fim do código ("6304" e o CRC) pode vir cortado por quebra de linha ou por hífen do celular
+  pix: /000201[0-9A-Za-z\s.,:\/@*+\-_$%&()=?!;'#]{20,900}6[\s-]*3[\s-]*0[\s-]*4(?:[\s-]*[0-9A-Fa-f]){4}/g,
+  pixSolto: /000201[^\n]{10,}(?:\n[^\n]+){0,9}/g, // código com o final ilegível: preserva as linhas seguidas dele
+  numerao: /\d(?:[\s.\-]{0,3}[\dOolI|SB]){43,60}/g, // aceita letra parecida no lugar de dígito (leitura de imagem)
   cnpj: /\b\d{2}\.?\d{3}\.?\d{3}\/\d{4}-?\d{2}\b/g,
   email: /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g,
   cartao: /(?<![\d.])(?:\d{4}[ -]?){3}\d{1,7}(?![\d,])/g,
@@ -333,7 +335,7 @@ function mascarar(texto) {
   let t = String(texto || "").slice(0, 6000);
   const guardados = [];
   const guardar = (m) => { guardados.push(m); return `\u0000${guardados.length - 1}\u0000`; };
-  t = t.replace(RE.pix, guardar).replace(RE.numerao, guardar).replace(RE.cnpj, guardar);
+  t = t.replace(RE.pix, guardar).replace(RE.pixSolto, guardar).replace(RE.numerao, guardar).replace(RE.cnpj, guardar);
   t = t.replace(RE.email, "[e-mail escondido]").replace(RE.cartao, "[cartão escondido]")
     .replace(RE.cpf, "[CPF escondido]").replace(RE.telefone, "[telefone escondido]");
   return t.replace(/\u0000(\d+)\u0000/g, (_, i) => guardados[+i]).trim();
@@ -388,6 +390,37 @@ function lerQr(c) {
   }
   return "";
 }
+/** Print pequeno (reduzido pelo aplicativo de mensagens): amplia antes da leitura de texto, que erra em letra miúda. */
+function ampliar(c, alvo = 1500) {
+  const k = c.width >= 1100 ? 1.5 : Math.min(2.5, alvo / c.width), maior = document.createElement("canvas");
+  maior.width = Math.round(c.width * k); maior.height = Math.round(c.height * k);
+  const ctx = maior.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(c, 0, 0, maior.width, maior.height);
+  return maior;
+}
+/** Apaga sublinhados (código mostrado como link): o traço encosta nas letras e a leitura troca "q" por "g", "1" por "l".
+    Um sublinhado é um traço fino e comprido: o ponto difere do que está logo acima e logo abaixo, por muitos pontos seguidos. */
+function tirarSublinhados(c) {
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, c.width, c.height), d = img.data, L = c.width, A = c.height;
+  const luz = (i) => d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11;
+  const salto = Math.max(4, Math.round(L / 220)), minimo = Math.round(L * .05);
+  for (let y = salto; y < A - salto; y++) {
+    let inicio = -1;
+    for (let x = 0; x <= L; x++) {
+      const i = (y * L + x) * 4;
+      const fino = x < L && Math.abs(luz(i) - luz(i - salto * L * 4)) > 45 && Math.abs(luz(i) - luz(i + salto * L * 4)) > 45;
+      if (fino) { if (inicio < 0) inicio = x; continue; }
+      if (inicio >= 0 && x - inicio >= minimo) {
+        for (let k = inicio; k < x; k++) { const a = (y * L + k) * 4, b = a + salto * L * 4; d[a] = d[b]; d[a + 1] = d[b + 1]; d[a + 2] = d[b + 2]; }
+      }
+      inicio = -1;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
 function clarear(c) { // print em modo escuro: inverte para a leitura de texto funcionar
   const ctx = c.getContext("2d", { willReadFrequently: true });
   const img = ctx.getImageData(0, 0, c.width, c.height);
@@ -396,20 +429,25 @@ function clarear(c) { // print em modo escuro: inverte para a leitura de texto f
   if (soma / (img.data.length / 16) < 110) { for (let i = 0; i < img.data.length; i += 4) { img.data[i] = 255 - img.data[i]; img.data[i + 1] = 255 - img.data[i + 1]; img.data[i + 2] = 255 - img.data[i + 2]; } ctx.putImageData(img, 0, 0); }
   return c;
 }
-async function lerNoAparelho(arquivo) {
+/** Abre o arquivo no aparelho: a imagem (ou a primeira página do PDF), o QR Code e, no PDF, o texto que ele já traz. */
+async function abrirNoAparelho(arquivo) {
   let c, texto = "";
   if (arquivo.type === "application/pdf") ({ c, texto } = await pdfParaTela(arquivo));
   else c = await imagemParaTela(arquivo);
   await carregarScript("/vendor/jsQR.js");
   const qr = lerQr(c).replace(/[\r\n\t]+/g, "").trim();
-  if (texto.replace(/\s/g, "").length < 40) { // imagem, ou PDF que é só a foto de um boleto: leitura de texto na imagem
-    try {
-      await carregarScript("/vendor/tesseract/tesseract.min.js");
-      const leitor = await window.Tesseract.createWorker("por", 1, { workerPath: "/vendor/tesseract/worker.min.js", corePath: "/vendor/tesseract/", langPath: "/vendor/tesseract/", gzip: true });
-      try { texto = (await leitor.recognize(clarear(c))).data.text || ""; } finally { await leitor.terminate(); }
-    } catch (e) { console.warn("leitura de texto indisponível", e); }
-  }
-  return { texto, qr };
+  return { c, qr, texto: texto.replace(/\s/g, "").length >= 40 ? texto : "" };
+}
+/** Leitura de texto na imagem. "ampliada" é a segunda tentativa, para print pequeno ou de letra miúda. */
+async function lerTexto(c, ampliada = false) {
+  const copia = document.createElement("canvas");
+  copia.width = c.width; copia.height = c.height;
+  copia.getContext("2d", { willReadFrequently: true }).drawImage(c, 0, 0);
+  try {
+    await carregarScript("/vendor/tesseract/tesseract.min.js");
+    const leitor = await window.Tesseract.createWorker("por", 1, { workerPath: "/vendor/tesseract/worker.min.js", corePath: "/vendor/tesseract/", langPath: "/vendor/tesseract/", gzip: true });
+    try { return (await leitor.recognize(clarear(tirarSublinhados(ampliada ? ampliar(copia) : copia)))).data.text || ""; } finally { await leitor.terminate(); }
+  } catch (e) { console.warn("leitura de texto indisponível", e); return ""; }
 }
 
 // ------------------------------------------------------------------ enviar a cobrança e verificar
@@ -428,20 +466,25 @@ async function lerArquivo(arquivo) {
   if (arquivo.size > LIMITE_ARQUIVO) return avisarArquivo("O arquivo passa de 5 MB. Envie um arquivo menor ou cole o código.");
   const botao = $("#botao-arquivo");
   if (botao) { botao.disabled = true; botao.textContent = "Lendo o arquivo…"; }
+  let aberto;
+  try { aberto = await abrirNoAparelho(arquivo); } catch (e) { console.warn(e); return ir("E1-erro"); }
   try {
-    const { texto, qr } = await lerNoAparelho(arquivo);
-    await entregarLeitura(mascarar(texto), qr ? [qr] : []);
-  } catch (e) { console.warn(e); ir("E1-erro"); }
+    const codigos = aberto.qr ? [aberto.qr] : [];
+    // Primeiro a leitura normal. Só quando ela não acha código nenhum é que vem a segunda, com a imagem ampliada.
+    let r = await api("/ler", { texto: mascarar(aberto.texto || await lerTexto(aberto.c)), codigos });
+    if (!r.codigos.length && !aberto.texto) r = await api("/ler", { texto: mascarar(await lerTexto(aberto.c, true)), codigos });
+    seguirComLeitura(r);
+  } catch (e) { console.warn(e); ir("X0"); }
 }
 async function entregarLeitura(texto, codigos = []) {
-  try {
-    const r = await api("/ler", { texto, codigos });
-    E.codigos = r.codigos; E.escrito = { valor: r.escrito.valor, vencimento: r.escrito.vencimento };
-    if (!r.codigos.length) return ir("E1-erro");
-    if (r.codigos.length > 1) return ir("E1-escolha");
-    E.codigo = r.codigos[0];
-    ir("E3");
-  } catch (e) { console.warn(e); ir("X0"); }
+  try { seguirComLeitura(await api("/ler", { texto, codigos })); } catch (e) { console.warn(e); ir("X0"); }
+}
+function seguirComLeitura(r) {
+  E.codigos = r.codigos; E.escrito = { valor: r.escrito.valor, vencimento: r.escrito.vencimento };
+  if (!r.codigos.length) return ir("E1-erro");
+  if (r.codigos.length > 1) return ir("E1-escolha");
+  E.codigo = r.codigos[0];
+  ir("E3");
 }
 PREPARA.E1 = () => {
   const area = $("#soltar"); // no computador, a área do arquivo também aceita arrastar
