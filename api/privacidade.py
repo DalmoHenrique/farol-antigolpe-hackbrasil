@@ -9,10 +9,14 @@ import re
 
 from pix import RE_PIX
 
+# Código Pix com o final ilegível (lido de imagem): preserva as linhas seguidas dele
+RE_PIX_SOLTO = re.compile(r"000201[^\n]{10,}(?:\n[^\n]+){0,9}")
+
 RE_CNPJ = re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/\d{4}-?\d{2}\b|\b\d{14}\b")
 RE_LINHA = re.compile(r"\b\d{5}\.?\d{5}\s*\d{5}\.?\d{6}\s*\d{5}\.?\d{6}\s*\d\s*\d{14}\b|\b8\d{10}[\s-]*\d\s*(?:\d{11}[\s-]*\d\s*){3}")
 # Sequência longa de dígitos (44 a 48, com espaços, pontos ou hifens): é código de boleto, não telefone nem CPF
-RE_NUMERAO = re.compile(r"\d(?:[\s.\-]{0,3}\d){43,60}")
+# Na leitura de imagem um dígito pode sair como letra parecida (0 e O, 1 e l): a sequência é preservada assim mesmo
+RE_NUMERAO = re.compile(r"\d(?:[\s.\-]{0,3}[\dOolI|SB]){43,60}")
 RE_URL = re.compile(r"\bhttps?://[^\s<>\"']+|\bwww\.[^\s<>\"']+", re.I)
 RE_CPF = re.compile(r"(?<![\d.])\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)|(?<![\d.])\d{11}(?![\d.])")
 RE_TELEFONE = re.compile(r"(?<![\d.,])(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}(?![\d,])")
@@ -30,7 +34,7 @@ def mascarar(texto: str | None) -> str:
         guardados.append(m.group())
         return f"\x00{len(guardados) - 1}\x00"
 
-    for rx in (RE_PIX, RE_URL, RE_NUMERAO, RE_LINHA, RE_CNPJ):
+    for rx in (RE_PIX, RE_PIX_SOLTO, RE_URL, RE_NUMERAO, RE_LINHA, RE_CNPJ):
         t = rx.sub(guardar, t)
     t = RE_EMAIL.sub("[e-mail escondido]", t)
     t = RE_CARTAO.sub("[cartão escondido]", t)
