@@ -10,7 +10,8 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-PROJETO = os.environ.get("GOOGLE_CLOUD_PROJECT", "project-5ad7775d-4962-452d-a49")
+from config import PROJETO
+
 LOCAL = os.environ.get("GEMINI_LOCATION", "global")
 MODELO_TEXTO = os.environ.get("GEMINI_MODEL_TEXT", "gemini-3.1-flash-lite")
 

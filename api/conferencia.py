@@ -10,6 +10,7 @@ Nunca dizemos que é seguro nem afirmamos que é golpe. Fonte externa fora do ar
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -20,6 +21,7 @@ from pydantic import BaseModel, Field
 
 import dados
 import pix as pixlib
+from config import USER_AGENT, agora_brasilia
 from consultas import consultar_banco, consultar_cnpj, parse_data_iso
 from boleto import decodificar, formatar_cnpj, so_digitos
 from privacidade import RE_LINHA, RE_NUMERAO, mascarar
@@ -222,7 +224,7 @@ async def conferir(pedido: Pedido, hoje: date | None = None) -> dict:
     tipo_codigo = identificar(pedido.codigo)
     if not tipo_codigo:
         return _invalido("Isso não parece um código Pix nem uma linha de boleto.")
-    async with httpx.AsyncClient(timeout=6, headers={"User-Agent": "farol-antigolpe/1.0"}) as client:
+    async with httpx.AsyncClient(timeout=6, headers={"User-Agent": USER_AGENT}) as client:
         if tipo_codigo == "pix":
             return await _conferir_pix(client, pedido, hoje)
         return await _conferir_boleto(client, pedido, hoje)
@@ -307,7 +309,7 @@ async def _conferir_pix(client, pedido: Pedido, hoje: date) -> dict:
         if item:
             itens.append(item)
 
-    confirmado = dados.golpe_confirmado(indicadores)
+    confirmado = await asyncio.to_thread(dados.golpe_confirmado, indicadores)  # o Firestore é síncrono
     estado = _estado_geral(itens, confirmado, tipo)
     quem = {
         "tipo_chave": {"cpf": "CPF", "cnpj": "CNPJ", "telefone": "Telefone", "email": "E-mail", "aleatoria": "Aleatória"}.get(p.tipo_chave, "Não informada"),
@@ -408,7 +410,7 @@ async def _conferir_boleto(client, pedido: Pedido, hoje: date) -> dict:
         destino = f"Boleto do banco {b.banco_codigo}"
         rotulo = "Boleto"
 
-    confirmado = dados.golpe_confirmado(indicadores)
+    confirmado = await asyncio.to_thread(dados.golpe_confirmado, indicadores)  # o Firestore é síncrono
     estado = _estado_geral(itens, confirmado, tipo)
     resumo = {"sinais": "O que está escrito na mensagem não bate com o que está no código de barras.",
               "sem_sinais": "Não encontramos sinais de golpe. Isso não quer dizer que a cobrança é verdadeira. "
@@ -463,7 +465,7 @@ def _montar(estado, formato, resumo, intro, itens, confirmado, hoje, falhou_font
     return {
         "estado": estado, "formato": formato, "titulo": titulo, "resumo": resumo, "confirmado": texto_confirmado,
         "intro": intro, "quem": quem, "relato": relato, "passos": _passos(estado, formato, falhou_fonte),
-        "consultado_em": datetime.now().strftime("%H:%M"),
+        "consultado_em": agora_brasilia().strftime("%H:%M"),
         "itens": [{"id": i.id, "titulo": i.titulo, "linhas": [l for l in i.linhas if l], "linhas_w": i.linhas_w, "estado": i.estado,
                    "fonte": i.fonte, "detalhe": i.detalhe, "fonte_detalhe": i.fonte_detalhe} for i in itens if i],
     }
