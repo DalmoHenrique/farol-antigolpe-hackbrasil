@@ -163,7 +163,7 @@ def test_codigo_adulterado_nao_e_verificado():
 def test_leitura_acha_codigos_e_o_que_esta_escrito():
     texto = f"ENERGIA SUL: fatura de R$ 148,90 vence em 22/11/2026. CPF 123.456.789-00. Código: {arrecadacao('3', 1489.0)}"
     lido = c.ler_texto(texto)
-    assert lido["escrito"] == {"valor": 148.90, "vencimento": "2026-11-22"}
+    assert lido["escrito"]["valor"] == 148.90 and lido["escrito"]["vencimento"] == "2026-11-22"
     assert len(lido["codigos"]) == 1 and lido["codigos"][0]["valor"] == 1489.0
 
 

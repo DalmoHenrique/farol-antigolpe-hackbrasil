@@ -27,8 +27,8 @@ def arrecadacao(setor: str, valor: float, convenio: str = "0789") -> str:
     return corpo[:3] + str(mod10(corpo)) + corpo[3:]
 
 
-def bancario(valor: float, banco: str = "341", livre: str = "1090000098765432109876543") -> str:
-    fator = (date(2026, 11, 30) - BASE_NOVA).days  # vencimento em 30/11/2026, o mesmo escrito na mensagem
+def bancario(valor: float, banco: str = "341", livre: str = "1090000098765432109876543", vencimento: date = date(2026, 11, 30)) -> str:
+    fator = (vencimento - BASE_NOVA).days  # por padrão, o vencimento escrito nas mensagens: 30/11/2026
     corpo = banco + "9" + f"{fator:04d}" + f"{round(valor * 100):010d}" + livre
     return corpo[:4] + str(mod11_bancario(corpo)) + corpo[4:]
 
