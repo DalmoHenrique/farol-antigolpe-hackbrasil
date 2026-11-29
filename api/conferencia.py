@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 import dados
 import pix as pixlib
-from config import USER_AGENT
+from config import USER_AGENT, agora_brasilia
 from consultas import consultar_banco, consultar_cnpj, parse_data_iso
 from boleto import decodificar, formatar_cnpj, so_digitos
 from privacidade import RE_LINHA, RE_NUMERAO, mascarar
@@ -464,7 +464,7 @@ def _montar(estado, formato, resumo, intro, itens, confirmado, hoje, falhou_font
     return {
         "estado": estado, "formato": formato, "titulo": titulo, "resumo": resumo, "confirmado": texto_confirmado,
         "intro": intro, "quem": quem, "relato": relato, "passos": _passos(estado, formato, falhou_fonte),
-        "consultado_em": datetime.now().strftime("%H:%M"),
+        "consultado_em": agora_brasilia().strftime("%H:%M"),
         "itens": [{"id": i.id, "titulo": i.titulo, "linhas": [l for l in i.linhas if l], "linhas_w": i.linhas_w, "estado": i.estado,
                    "fonte": i.fonte, "detalhe": i.detalhe, "fonte_detalhe": i.fonte_detalhe} for i in itens if i],
     }
