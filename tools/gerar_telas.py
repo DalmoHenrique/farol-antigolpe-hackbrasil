@@ -19,6 +19,9 @@ ORIGEM = RAIZ / "docs" / "prototipos" / "farol-antigolpe-prototipos.html"
 DESTINO = RAIZ / "public" / "telas.js"
 FONTE_INLINE = re.compile(r"font-family:'Plus Jakarta Sans',\s*sans-serif;?")
 SECOES_PUBLICAS = {"pagamento", "resultados", "dados", "apoio2", "web"}
+# Telas do protótipo que saíram do produto: jornada de dados, assistente, relato, painel e as que foram unidas a outras
+TELAS_FORA = {"E1-colar", "E2", "E2-corrigir", "R-quem", "SH", "O1", "RL1", "RL2"}
+PREFIXOS_FORA = ("D", "R-dados", "O-dados", "A1")
 
 
 def pranchas(html: str):
@@ -50,21 +53,17 @@ def area_da_pagina(fragmento: str) -> str:
 def main() -> None:
     html = ORIGEM.read_text(encoding="utf-8")
     telas: dict[str, dict[str, str]] = {}
-    painel: dict[str, str] = {}
     for secao, codigo, fragmento in pranchas(html):
-        if secao == "painel":
-            painel[codigo] = area_da_pagina(fragmento)
-        elif secao in SECOES_PUBLICAS:
+        if secao in SECOES_PUBLICAS:
             versao = "w" if secao == "web" else "m"
             nome = codigo[:-4] if codigo.lower().endswith("-web") else codigo
+            if nome in TELAS_FORA or nome.startswith(PREFIXOS_FORA):
+                continue
             telas.setdefault(nome, {})[versao] = area_da_pagina(fragmento)
     faltando = [n for n, v in telas.items() if set(v) != {"m", "w"}]
     DESTINO.write_text("// Gerado por tools/gerar_telas.py a partir do protótipo. Não editar à mão.\n"
                        "window.TELAS = " + json.dumps(telas, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
-    (RAIZ / "public" / "painel" / "telas-painel.js").write_text(
-        "// Gerado por tools/gerar_telas.py a partir do protótipo. Não editar à mão.\n"
-        "window.TELAS_PAINEL = " + json.dumps(painel, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
-    print(f"{len(telas)} telas públicas ({DESTINO.stat().st_size // 1024} KB), {len(painel)} do painel")
+    print(f"{len(telas)} telas ({DESTINO.stat().st_size // 1024} KB)")
     if faltando:
         print("sem as duas versões:", faltando, file=sys.stderr)
 
