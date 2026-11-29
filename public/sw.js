@@ -1,5 +1,5 @@
 // Service worker: guarda a página em cache para abrir rápido. As consultas à API nunca passam pelo cache.
-const CACHE = "farol-v4";
+const CACHE = "farol-v5";
 const ASSETS = ["/", "/index.html", "/app.css", "/app.js", "/manifest.webmanifest", "/favicon.svg",
   "/fonts/inter-latin.woff2", "/brand/icone-leitura.png", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
 

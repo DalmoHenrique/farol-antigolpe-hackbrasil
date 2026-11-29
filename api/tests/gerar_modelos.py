@@ -6,6 +6,7 @@ Nada aqui é de verdade. Uso: python api/tests/gerar_modelos.py  (grava em api/t
 """
 import os
 import sys
+from datetime import date
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -102,6 +103,7 @@ def conversa(tema: str, mensagem: str, codigo: str, sublinhado: bool = True, hif
 
 BOLETO_BANCO = bancario(350.00, livre="1090000055544433322211100")
 BOLETO_ENERGIA = arrecadacao("3", 148.90, convenio="0321")
+BOLETO_APP = bancario(119.99, livre="1090000077788899900011122", vencimento=date(2026, 12, 11))
 MODELOS = [
     # (arquivo, imagem, formato esperado)
     ("01-whatsapp-claro-pix-telefone.png", lambda: conversa("whatsapp-claro", "Oi, pode me pagar por pix. São 100 reais", PIX_TELEFONE, hifen=True), "pix"),
@@ -116,6 +118,11 @@ MODELOS = [
     ("10-whatsapp-recebido-boleto-energia-so-digitos.png", lambda: conversa("whatsapp-recebido", "Sua conta de luz de R$ 148,90:", BOLETO_ENERGIA, hifen=True), "boleto"),
     ("11-email-boleto-banco-baixa-resolucao.png", lambda: conversa("email", "Segue a linha digitável do boleto de R$ 350,00:", linha_bancaria(BOLETO_BANCO), sublinhado=False, mono=True, escala=0.75), "boleto"),
     ("12-whatsapp-escuro-pix-aleatoria-baixa-resolucao.png", lambda: conversa("whatsapp-escuro", "Pagamento do pedido, R$ 259,90", PIX_ALEATORIA, escala=0.68), "pix"),
+    # valor e vencimento escritos de jeitos diferentes
+    ("13-aplicativo-fatura-valor-com-ponto.png", lambda: conversa("email", "Sua fatura referente ao mês de Novembro está em ABERTO R$ 119.99 Vencimento: 11/12/2026", linha_bancaria(BOLETO_APP), sublinhado=False), "boleto"),
+    ("14-fatura-com-varios-valores.png", lambda: conversa("email", "Consumo R$ 146,55 Multa R$ 2,00 Juros R$ 0,35 Total a pagar R$ 148,90 Vencimento 30/11/2026", linha_arrecadacao(BOLETO_ENERGIA), sublinhado=False), "boleto"),
+    ("15-sms-valor-por-extenso-data-por-extenso.png", lambda: conversa("sms", "Mensalidade de 350 reais, vence em 30 de novembro de 2026.", linha_bancaria(BOLETO_BANCO), sublinhado=False), "boleto"),
+    ("16-whatsapp-escuro-valor-sem-centavos.png", lambda: conversa("whatsapp-escuro", "Pix do presente: R$ 100", PIX_TELEFONE, hifen=True), "pix"),
 ]
 
 if __name__ == "__main__":

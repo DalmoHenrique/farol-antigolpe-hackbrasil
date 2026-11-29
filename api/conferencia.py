@@ -20,6 +20,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 import dados
+import escrito as lido
 import pix as pixlib
 from boleto import decodificar, formatar_cnpj, so_digitos
 from config import agora_brasilia
@@ -45,9 +46,6 @@ BANCARIO_NAO_CONFERE = {"luz", "agua"}
 BANCARIO_ATENCAO = {"prefeitura", "multa"}
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
          "outubro", "novembro", "dezembro"]
-RE_VALOR = re.compile(r"R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})")
-RE_VALOR_EXTENSO = re.compile(r"\b(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d+(?:,\d{2})?)\s*(?:reais|reias|real)\b", re.I)  # "100 reais"
-RE_DATA = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
 TROCA_DIGITO = {"O": "0", "o": "0", "l": "1", "I": "1", "|": "1", "S": "5", "B": "8"}
 RE_LETRA_ENTRE_DIGITOS = re.compile(r"(?<=\d)[OolI|SB](?=[\d.\- ]*\d)")
 CANAL = "Procure quem está cobrando por um canal que você já conhecia."
@@ -55,8 +53,20 @@ AVISO = "Nunca use o número ou o link da mensagem."
 
 
 class Escrito(BaseModel):
+    """O que foi lido da mensagem. "valor" e "vencimento" são os principais; as listas trazem todos os que apareceram."""
     valor: float | None = None
     vencimento: date | None = None
+    valores: list[float] = Field(default_factory=list, max_length=12)
+    vencimentos: list[date] = Field(default_factory=list, max_length=12)
+
+    def valor_para(self, no_codigo: float | None) -> float | None:
+        """Se o valor do código aparece em algum lugar da mensagem, é ele que conta; senão, o valor principal."""
+        if no_codigo is not None and any(abs(v - no_codigo) < 0.005 for v in self.valores):
+            return no_codigo
+        return self.valor
+
+    def datas(self) -> list[date]:
+        return ([self.vencimento] if self.vencimento else []) + [d for d in self.vencimentos if d != self.vencimento]
 
 
 class Pedido(BaseModel):
@@ -113,10 +123,13 @@ def ler_texto(texto: str, codigos_extras: list[str] | None = None) -> dict:
     # Na leitura de imagem, um dígito do boleto pode sair como letra parecida (0 e O, 1 e l): corrige só entre dígitos
     numeros = RE_LETRA_ENTRE_DIGITOS.sub(lambda m: TROCA_DIGITO[m.group()], texto)
     achados += [so_digitos(m.group()) for m in RE_LINHA.finditer(numeros)]
+    digitos_achados = [so_digitos(m.group()) for m in RE_LINHA.finditer(numeros)]
     for m in RE_NUMERAO.finditer(numeros):  # código copiado com espaços fora do lugar
         d = so_digitos(m.group())
         # a sequência pode vir colada a outros números: procura a janela de 48, 47 ou 44 dígitos que fecha a conferência
-        achados += [d[i:i + n] for n in (48, 47, 44) for i in range(0, len(d) - n + 1) if decodificar(d[i:i + n]).valido][:1]
+        janela = [d[i:i + n] for n in (48, 47, 44) for i in range(0, len(d) - n + 1) if decodificar(d[i:i + n]).valido][:1]
+        achados += janela
+        digitos_achados += janela
     if not achados and identificar(texto):
         achados.append(texto)
     vistos: dict[str, dict] = {}
@@ -125,18 +138,15 @@ def ler_texto(texto: str, codigos_extras: list[str] | None = None) -> dict:
         # código com dígito verificador ou CRC errado é erro de leitura ou de cópia: não segue para a verificação
         if r and r["valido"] and r["codigo"] not in vistos:
             vistos[r["codigo"]] = r
-    resto = RE_NUMERAO.sub(" ", RE_LINHA.sub(" ", pixlib.RE_PIX.sub(" ", texto)))
-    m_valor = RE_VALOR.search(resto) or RE_VALOR_EXTENSO.search(resto)
-    valor = float(m_valor.group(1).replace(".", "").replace(",", ".")) if m_valor else None
-    venc = None
-    perto = re.search(r"venc\w*[^\d]{0,24}(\d{2})/(\d{2})/(\d{4})", resto, re.I) or RE_DATA.search(resto)
-    if perto:
-        try:
-            venc = date(int(perto.group(3)), int(perto.group(2)), int(perto.group(1)))
-        except ValueError:
-            venc = None
+    # Tira do texto só os códigos achados, dígito a dígito. Tirar "qualquer sequência longa de números" levava junto
+    # o ano de uma data escrita logo antes do código.
+    resto = pixlib.RE_PIX.sub(" ", numeros)
+    for digitos in [d for d in dict.fromkeys(digitos_achados) if d]:
+        resto = re.sub(r"[\s.\-]{0,3}".join(digitos), " ", resto, count=1)
+    valores, datas = lido.valores(resto), lido.datas(resto)
     return {"codigos": list(vistos.values())[:4],
-            "escrito": {"valor": valor, "vencimento": venc.isoformat() if venc else None}}
+            "escrito": {"valor": valores[0] if valores else None, "vencimento": datas[0].isoformat() if datas else None,
+                        "valores": valores, "vencimentos": [d.isoformat() for d in datas]}}
 
 
 def mascarar_chave(chave: str, tipo: str) -> str:
@@ -282,7 +292,7 @@ def _conferir_pix(pedido: Pedido, hoje: date) -> tuple[dict, list[str]]:
         itens.append(Item("valor", "Valor", ["O código Pix não traz um valor fixo.", "Quem paga define o valor."], ATENCAO, fonte,
                           "Sem valor no código, o valor da mensagem não está garantido em lugar nenhum.", fonte))
     else:
-        itens.append(_item_valor(pedido.escrito.valor, p.valor, "pix"))
+        itens.append(_item_valor(pedido.escrito.valor_para(p.valor), p.valor, "pix"))
 
     base = {"formato": "pix", "_itens": itens,
             "intro": "Analisamos a estrutura do código Pix e comparamos com o tipo de cobrança informado.",
@@ -316,15 +326,15 @@ def _conferir_boleto(pedido: Pedido, hoje: date) -> tuple[dict, list[str]]:
                 itens.append(Item("tipo", "Tipo de cobrança", [informou, f"O código é de boleto de {nome_setor}."], NAO_CONFERE, fonte,
                                   det + f"{informou} O código deste boleto é do setor de {nome_setor}.", "Estrutura da linha digitável (FEBRABAN)"))
         # 2. Valor (posições 5 a 15, quando a 3ª posição indica valor em reais)
-        itens.append(_item_valor(pedido.escrito.valor, b.valor, "boleto"))
+        itens.append(_item_valor(pedido.escrito.valor_para(b.valor), b.valor, "boleto"))
         # 3. Quem recebe: o código identifica quem cobra por um número de convênio. Este destino não entra na base:
         #    o convênio é da empresa ou do órgão verdadeiro, e marcá-lo atingiria as contas legítimas.
         itens.append(Item("quem", "Quem recebe", ["O nome de quem recebe não está no código.", "Verifique o nome no app do banco antes de pagar."],
                           NAO_VERIFICAVEL, fonte, "Neste tipo de boleto, o código identifica quem cobra por um número de convênio, e não pelo nome. "
                           "O nome de quem recebe só o app do banco informa.", "Estrutura da linha digitável (FEBRABAN)"))
         # 4. Vencimento: fica no campo livre, no padrão de cada órgão. Só há comparação quando a data escrita aparece nele.
-        venc = pedido.escrito.vencimento
-        if venc and (f"{venc:%Y%m%d}" in barras[19:] or f"{venc:%d%m%Y}" in barras[19:]):
+        venc = next((d for d in pedido.escrito.datas() if f"{d:%Y%m%d}" in barras[19:] or f"{d:%d%m%Y}" in barras[19:]), None)
+        if venc:
             itens.append(_item_vencimento(venc, venc, hoje))
         resumo_nv = f"Não foi possível comparar tudo o que o código traz com a mensagem. {CANAL}"
     else:
@@ -339,8 +349,11 @@ def _conferir_boleto(pedido: Pedido, hoje: date) -> tuple[dict, list[str]]:
             itens.append(Item("tipo", "Tipo de cobrança", [informou, "O código é de boleto comum de banco. Prefeituras e órgãos de trânsito costumam usar outro tipo de boleto."],
                               ATENCAO, fonte, "Tributos e multas costumam vir em boleto de arrecadação, que começa com o dígito 8. "
                               "Este código é um boleto comum de banco. Alguns órgãos usam os dois tipos.", "Estrutura da linha digitável (FEBRABAN)"))
-        itens.append(_item_valor(pedido.escrito.valor, b.valor, "boleto"))
-        itens.append(_item_vencimento(pedido.escrito.vencimento, b.vencimento(pedido.escrito.vencimento, hoje), hoje))
+        itens.append(_item_valor(pedido.escrito.valor_para(b.valor), b.valor, "boleto"))
+        # Se alguma data escrita é a do código, é ela que conta; senão, compara com a data principal
+        escritas = pedido.escrito.datas()
+        venc = next((d for d in escritas if d in b.vencimento_candidatos), escritas[0] if escritas else None)
+        itens.append(_item_vencimento(venc, b.vencimento(venc, hoje), hoje))
         itens.append(Item("quem", "Quem recebe", ["Este tipo de boleto não guarda quem recebe dentro do código."], NAO_VERIFICAVEL, fonte,
                           "O boleto comum de banco traz banco, valor e vencimento, e para por aí. "
                           "O nome de quem recebe só o app do banco informa.", "Estrutura da linha digitável (FEBRABAN)"))
