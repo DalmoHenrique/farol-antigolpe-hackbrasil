@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
 import os
@@ -37,11 +38,35 @@ RE_INDICADOR = re.compile(r"^(dominio|cnpj|pix|arrec|boleto):[\w.\-]{1,80}$")
 # ---------------------------------------------------------------- proteção contra abuso
 _chamadas: dict[str, deque] = defaultdict(deque)
 
+# Faixas dos proxies do Google (Firebase Hosting e a entrada do Cloud Run) que aparecem no X-Forwarded-For
+_PROXIES_GOOGLE = [ipaddress.ip_network(r) for r in (
+    "66.102.0.0/20", "74.125.0.0/16", "192.178.0.0/15", "64.233.160.0/19", "72.14.192.0/18",
+    "209.85.128.0/17", "66.249.64.0/19", "35.191.0.0/16", "130.211.0.0/22",
+)]
+
+
+def ip_origem(request: Request) -> str:
+    """IP de quem fez a requisição.
+
+    Pelo site, o cabeçalho chega como "cliente, proxy do Google". Direto no Cloud Run, chega como
+    "o que o cliente escreveu, cliente". Por isso a leitura é da direita para a esquerda, pulando os
+    proxies do Google: o primeiro IP de fora é o do cliente. O que fica à esquerda dele não é confiável.
+    """
+    cadeia = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",") if p.strip()]
+    for item in reversed(cadeia):
+        try:
+            ip = ipaddress.ip_address(item)
+        except ValueError:
+            continue
+        if not any(ip in rede for rede in _PROXIES_GOOGLE):
+            return item
+    return request.client.host if request.client else "?"
+
 
 def limite(maximo: int, janela_s: int = 300):
     """Limite de chamadas por origem e por rota. Simples e em memória: basta para até 3 instâncias."""
     def conferir(request: Request) -> None:
-        origem = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+        origem = ip_origem(request)
         fila = _chamadas[f"{request.url.path}|{origem}"]
         agora = time.monotonic()
         while fila and agora - fila[0] > janela_s:
@@ -49,8 +74,9 @@ def limite(maximo: int, janela_s: int = 300):
         if len(fila) >= maximo:
             raise HTTPException(429, "Muitas consultas seguidas. Espere alguns minutos e tente de novo.")
         fila.append(agora)
-        if len(_chamadas) > 5000:
-            _chamadas.clear()
+        if len(_chamadas) > 5000:  # limpa só quem já saiu da janela, sem zerar o limite de todo mundo
+            for chave in [k for k, f in _chamadas.items() if not f or agora - f[-1] > janela_s]:
+                del _chamadas[chave]
     return conferir
 
 
