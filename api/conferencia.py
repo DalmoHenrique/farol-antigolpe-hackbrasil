@@ -10,6 +10,7 @@ Nunca dizemos que é seguro nem afirmamos que é golpe. Fonte externa fora do ar
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -308,7 +309,7 @@ async def _conferir_pix(client, pedido: Pedido, hoje: date) -> dict:
         if item:
             itens.append(item)
 
-    confirmado = dados.golpe_confirmado(indicadores)
+    confirmado = await asyncio.to_thread(dados.golpe_confirmado, indicadores)  # o Firestore é síncrono
     estado = _estado_geral(itens, confirmado, tipo)
     quem = {
         "tipo_chave": {"cpf": "CPF", "cnpj": "CNPJ", "telefone": "Telefone", "email": "E-mail", "aleatoria": "Aleatória"}.get(p.tipo_chave, "Não informada"),
@@ -409,7 +410,7 @@ async def _conferir_boleto(client, pedido: Pedido, hoje: date) -> dict:
         destino = f"Boleto do banco {b.banco_codigo}"
         rotulo = "Boleto"
 
-    confirmado = dados.golpe_confirmado(indicadores)
+    confirmado = await asyncio.to_thread(dados.golpe_confirmado, indicadores)  # o Firestore é síncrono
     estado = _estado_geral(itens, confirmado, tipo)
     resumo = {"sinais": "O que está escrito na mensagem não bate com o que está no código de barras.",
               "sem_sinais": "Não encontramos sinais de golpe. Isso não quer dizer que a cobrança é verdadeira. "

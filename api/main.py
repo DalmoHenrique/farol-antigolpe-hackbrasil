@@ -91,8 +91,8 @@ def ler(l: Leitura) -> dict:
 @app.post("/api/conferir", dependencies=[Depends(limite(30))])
 async def conferir(pedido: conferencia.Pedido) -> dict:
     resultado = await conferencia.conferir(pedido)
-    dados.contar(conferencias=1, **{"estado_" + resultado["estado"]: 1, "tipo_" + pedido.tipo_cobranca: 1},
-                 **({"alertas": 1} if resultado.get("confirmado") else {}))
+    await asyncio.to_thread(dados.contar, conferencias=1, **{"estado_" + resultado["estado"]: 1, "tipo_" + pedido.tipo_cobranca: 1},
+                            **({"alertas": 1} if resultado.get("confirmado") else {}))
     return resultado
 
 
