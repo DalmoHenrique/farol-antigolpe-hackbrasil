@@ -64,7 +64,11 @@ def ip_origem(request: Request) -> str:
 
 
 def limite(maximo: int, janela_s: int = 300):
-    """Limite de chamadas por origem e por rota. Simples e em memória: basta para até 3 instâncias."""
+    """Limite de chamadas por origem e por rota, a cada 5 minutos. Simples e em memória: basta para até 3 instâncias.
+
+    Os números são folgados porque várias pessoas na mesma rede (um evento, uma empresa) saem pelo mesmo IP.
+    As rotas que usam IA ou voz têm limite menor, porque cada chamada tem custo.
+    """
     def conferir(request: Request) -> None:
         origem = ip_origem(request)
         fila = _chamadas[f"{request.url.path}|{origem}"]
@@ -110,13 +114,13 @@ class Leitura(BaseModel):
     codigos: list[str] = Field(default_factory=list, max_length=4)
 
 
-@app.post("/api/ler", dependencies=[Depends(limite(40))])
+@app.post("/api/ler", dependencies=[Depends(limite(160))])
 def ler(l: Leitura) -> dict:
     """Acha os códigos de pagamento e o que está escrito (valor e vencimento). Nada é guardado."""
     return conferencia.ler_texto(l.texto, l.codigos)
 
 
-@app.post("/api/conferir", dependencies=[Depends(limite(30))])
+@app.post("/api/conferir", dependencies=[Depends(limite(120))])
 async def conferir(pedido: conferencia.Pedido) -> dict:
     resultado = await conferencia.conferir(pedido)
     await asyncio.to_thread(dados.contar, conferencias=1, **{"estado_" + resultado["estado"]: 1, "tipo_" + pedido.tipo_cobranca: 1},
@@ -128,7 +132,7 @@ class Evento(BaseModel):
     evento: Literal["compartilhou"]
 
 
-@app.post("/api/evento", dependencies=[Depends(limite(20))])
+@app.post("/api/evento", dependencies=[Depends(limite(80))])
 def evento(e: Evento) -> dict:
     """Contagem anônima para as métricas do painel (sem dado da pessoa)."""
     dados.contar(compartilhamentos=1)
@@ -153,12 +157,12 @@ SUGESTOES_PADRAO = ["Como pedir a devolução de um Pix?", "Paguei um boleto fal
 AUDIOS = {"audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/x-m4a", "audio/aac"}
 
 
-@app.post("/api/assistente", dependencies=[Depends(limite(25))])
+@app.post("/api/assistente", dependencies=[Depends(limite(60))])
 async def assistente(p: Pergunta) -> dict:
     return await _responder(p.pergunta, p.historico)
 
 
-@app.post("/api/assistente-voz", dependencies=[Depends(limite(12))])
+@app.post("/api/assistente-voz", dependencies=[Depends(limite(30))])
 async def assistente_voz(audio: UploadFile = File(...), historico: str = Form(default="[]")) -> dict:
     """Pergunta falada, de até 30 segundos. O áudio é transcrito em memória e descartado; nada é guardado."""
     mime = (audio.content_type or "").split(";")[0].lower()
@@ -188,7 +192,7 @@ class Fala(BaseModel):
     texto: str = Field(min_length=2, max_length=900)
 
 
-@app.post("/api/falar", dependencies=[Depends(limite(30))])
+@app.post("/api/falar", dependencies=[Depends(limite(60))])
 async def falar(f: Fala) -> Response:
     """'Ouvir resposta': devolve o áudio (MP3) do texto, com a voz do Google Cloud Text-to-Speech."""
     try:
@@ -234,7 +238,7 @@ class Relato(BaseModel):
     canal: str = Field(default="", max_length=20)
 
 
-@app.post("/api/relatos", dependencies=[Depends(limite(8))])
+@app.post("/api/relatos", dependencies=[Depends(limite(20))])
 def relatar(r: Relato) -> dict:
     """Guarda o relato para revisão humana. Sem imagem, CPF, telefone ou nome; a chave Pix vai só como hash."""
     doc = {
