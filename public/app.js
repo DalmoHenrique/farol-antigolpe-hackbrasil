@@ -40,7 +40,7 @@ const NOME_ESTADO = { nao_confere: "Não confere", confere: "Confere", atencao: 
 const etiqueta = (estado) => `<span class="etiqueta ${estado}">${NOME_ESTADO[estado]}</span>`;
 
 // ------------------------------------------------------------------ estado e navegação
-const novoEstado = () => ({ codigos: [], codigo: null, escrito: { valor: null, vencimento: null }, tipo: "", canal: "", resultado: null, faq: null, pergunta: null, demora: false });
+const novoEstado = () => ({ codigos: [], codigo: null, escrito: { valor: null, vencimento: null, valores: [], vencimentos: [] }, tipo: "", canal: "", resultado: null, faq: null, pergunta: null, demora: false });
 let E = novoEstado();
 let tela = "H0";
 
@@ -438,15 +438,18 @@ async function abrirNoAparelho(arquivo) {
   const qr = lerQr(c).replace(/[\r\n\t]+/g, "").trim();
   return { c, qr, texto: texto.replace(/\s/g, "").length >= 40 ? texto : "" };
 }
-/** Leitura de texto na imagem. "ampliada" é a segunda tentativa, para print pequeno ou de letra miúda. */
-async function lerTexto(c, ampliada = false) {
-  const copia = document.createElement("canvas");
-  copia.width = c.width; copia.height = c.height;
-  copia.getContext("2d", { willReadFrequently: true }).drawImage(c, 0, 0);
+/** Leitura de texto na imagem. A leitura erra de jeitos diferentes conforme o tamanho da letra: a imagem "ampliada" recupera
+    letra miúda, e a "reduzida" recupera letra muito grande (o valor em destaque na tela de um aplicativo, por exemplo). */
+async function lerTexto(c, modo = "normal") {
+  const k = modo === "reduzida" ? 0.65 : 1, copia = document.createElement("canvas");
+  copia.width = Math.round(c.width * k); copia.height = Math.round(c.height * k);
+  const ctx = copia.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(c, 0, 0, copia.width, copia.height);
   try {
     await carregarScript("/vendor/tesseract/tesseract.min.js");
     const leitor = await window.Tesseract.createWorker("por", 1, { workerPath: "/vendor/tesseract/worker.min.js", corePath: "/vendor/tesseract/", langPath: "/vendor/tesseract/", gzip: true });
-    try { return (await leitor.recognize(clarear(tirarSublinhados(ampliada ? ampliar(copia) : copia)))).data.text || ""; } finally { await leitor.terminate(); }
+    try { return (await leitor.recognize(clarear(tirarSublinhados(modo === "ampliada" ? ampliar(copia) : copia)))).data.text || ""; } finally { await leitor.terminate(); }
   } catch (e) { console.warn("leitura de texto indisponível", e); return ""; }
 }
 
@@ -472,7 +475,13 @@ async function lerArquivo(arquivo) {
     const codigos = aberto.qr ? [aberto.qr] : [];
     // Primeiro a leitura normal. Só quando ela não acha código nenhum é que vem a segunda, com a imagem ampliada.
     let r = await api("/ler", { texto: mascarar(aberto.texto || await lerTexto(aberto.c)), codigos });
-    if (!r.codigos.length && !aberto.texto) r = await api("/ler", { texto: mascarar(await lerTexto(aberto.c, true)), codigos });
+    if (!r.codigos.length && !aberto.texto) r = await api("/ler", { texto: mascarar(await lerTexto(aberto.c, "ampliada")), codigos });
+    // Código achado, mas nenhum valor escrito: o valor pode estar em letra grande, que só a imagem reduzida recupera.
+    if (r.codigos.length && !r.escrito.valores.length && !aberto.texto) {
+      const extra = (await api("/ler", { texto: mascarar(await lerTexto(aberto.c, "reduzida")), codigos: [] })).escrito;
+      r.escrito = { valor: extra.valor, valores: extra.valores, vencimento: r.escrito.vencimento || extra.vencimento,
+        vencimentos: [...new Set([...r.escrito.vencimentos, ...extra.vencimentos])].slice(0, 12) };
+    }
     seguirComLeitura(r);
   } catch (e) { console.warn(e); ir("X0"); }
 }
@@ -480,7 +489,7 @@ async function entregarLeitura(texto, codigos = []) {
   try { seguirComLeitura(await api("/ler", { texto, codigos })); } catch (e) { console.warn(e); ir("X0"); }
 }
 function seguirComLeitura(r) {
-  E.codigos = r.codigos; E.escrito = { valor: r.escrito.valor, vencimento: r.escrito.vencimento };
+  E.codigos = r.codigos; E.escrito = r.escrito; // valor e vencimento principais, mais todos os que apareceram na mensagem
   if (!r.codigos.length) return ir("E1-erro");
   if (r.codigos.length > 1) return ir("E1-escolha");
   E.codigo = r.codigos[0];
