@@ -23,7 +23,7 @@ RE_TELEFONE = re.compile(r"(?<![\d.,])(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}
 RE_CARTAO = re.compile(r"(?<![\d.])(?:\d{4}[ -]?){3}\d{1,7}(?![\d,])")
 RE_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
 
-LIMITE_TEXTO = 6000
+LIMITE_TEXTO = 20000
 
 
 def mascarar(texto: str | None) -> str:

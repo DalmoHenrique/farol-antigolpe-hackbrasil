@@ -98,3 +98,18 @@ def test_varias_datas_usa_a_que_bate_com_o_codigo():
     lido = c.ler_texto(texto)
     r = conferir(lido["codigos"][0]["codigo"], "telefone", **lido["escrito"])
     assert estados(r)["vencimento"] == "confere" and estados(r)["valor"] == "confere"
+
+
+# ---------------------------------------------------------------- documento sem código
+def test_documento_lido_sem_codigo_e_com_pagamento_automatico():
+    texto = ("ENERGIA SUL S.A. Fatura de energia elétrica. Valor total R$ 85,19 Vencimento 06/12/2026 "
+             "Fatura com PIX Automático programado. Certifique-se de que há saldo suficiente na conta cadastrada.")
+    lido = c.ler_texto(texto)
+    assert lido["codigos"] == [] and lido["lido"] and lido["pagamento_automatico"]
+    assert lido["escrito"]["valor"] == 85.19 and lido["escrito"]["vencimento"] == "2026-12-06"
+
+
+def test_texto_curto_ou_com_codigo_nao_e_tratado_como_documento_sem_codigo():
+    assert not c.ler_texto("oi")["lido"]
+    com_codigo = c.ler_texto("Conta de luz, débito em conta não cadastrado. Total R$ 148,90 " + arrecadacao("3", 148.90))
+    assert len(com_codigo["codigos"]) == 1 and com_codigo["pagamento_automatico"]  # o aviso só vale quando não há código
