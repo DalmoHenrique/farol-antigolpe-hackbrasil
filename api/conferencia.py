@@ -46,7 +46,10 @@ BANCARIO_ATENCAO = {"prefeitura", "multa"}
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
          "outubro", "novembro", "dezembro"]
 RE_VALOR = re.compile(r"R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})")
+RE_VALOR_EXTENSO = re.compile(r"\b(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d+(?:,\d{2})?)\s*(?:reais|reias|real)\b", re.I)  # "100 reais"
 RE_DATA = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
+TROCA_DIGITO = {"O": "0", "o": "0", "l": "1", "I": "1", "|": "1", "S": "5", "B": "8"}
+RE_LETRA_ENTRE_DIGITOS = re.compile(r"(?<=\d)[OolI|SB](?=[\d.\- ]*\d)")
 CANAL = "Procure quem está cobrando por um canal que você já conhecia."
 AVISO = "Nunca use o número ou o link da mensagem."
 
@@ -106,9 +109,11 @@ def ler_texto(texto: str, codigos_extras: list[str] | None = None) -> dict:
     """Acha os códigos de pagamento válidos e o que está ESCRITO (valor e vencimento) num texto já sem dados pessoais."""
     texto = mascarar(texto)
     achados: list[str] = [c for c in (codigos_extras or []) if identificar(c)]
-    achados += [pixlib.limpar(m.group()) for m in pixlib.RE_PIX.finditer(texto)]
-    achados += [so_digitos(m.group()) for m in RE_LINHA.finditer(texto)]
-    for m in RE_NUMERAO.finditer(texto):  # código copiado com espaços fora do lugar
+    achados += pixlib.achar_codigos(texto)  # no print, o código chega quebrado em linhas
+    # Na leitura de imagem, um dígito do boleto pode sair como letra parecida (0 e O, 1 e l): corrige só entre dígitos
+    numeros = RE_LETRA_ENTRE_DIGITOS.sub(lambda m: TROCA_DIGITO[m.group()], texto)
+    achados += [so_digitos(m.group()) for m in RE_LINHA.finditer(numeros)]
+    for m in RE_NUMERAO.finditer(numeros):  # código copiado com espaços fora do lugar
         d = so_digitos(m.group())
         # a sequência pode vir colada a outros números: procura a janela de 48, 47 ou 44 dígitos que fecha a conferência
         achados += [d[i:i + n] for n in (48, 47, 44) for i in range(0, len(d) - n + 1) if decodificar(d[i:i + n]).valido][:1]
@@ -121,7 +126,7 @@ def ler_texto(texto: str, codigos_extras: list[str] | None = None) -> dict:
         if r and r["valido"] and r["codigo"] not in vistos:
             vistos[r["codigo"]] = r
     resto = RE_NUMERAO.sub(" ", RE_LINHA.sub(" ", pixlib.RE_PIX.sub(" ", texto)))
-    m_valor = RE_VALOR.search(resto)
+    m_valor = RE_VALOR.search(resto) or RE_VALOR_EXTENSO.search(resto)
     valor = float(m_valor.group(1).replace(".", "").replace(",", ".")) if m_valor else None
     venc = None
     perto = re.search(r"venc\w*[^\d]{0,24}(\d{2})/(\d{2})/(\d{4})", resto, re.I) or RE_DATA.search(resto)
