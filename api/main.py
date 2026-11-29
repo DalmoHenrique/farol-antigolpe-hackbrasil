@@ -11,6 +11,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Literal
 
+import httpx
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
@@ -20,13 +21,13 @@ import ia
 import pix as pixlib
 import voz
 from boleto import so_digitos
+from config import PROJETO, USER_AGENT
 from consultas import consultar_cnpj
 from privacidade import mascarar
 
 log = logging.getLogger("farol")
 app = FastAPI(title="farol antigolpe", docs_url=None, redoc_url=None)
 
-PROJETO = os.environ.get("GOOGLE_CLOUD_PROJECT", "project-5ad7775d-4962-452d-a49")
 REVISORES = {e.strip().lower() for e in os.environ.get("ESCUDO_REVISORES", "").split(",") if e.strip()}
 BASE = json.loads((Path(__file__).parent / "base_assistente.json").read_text(encoding="utf-8"))
 ITENS = {i["id"]: i for i in BASE["itens"]}
@@ -250,8 +251,7 @@ def painel_decidir(ident: str, d: Decisao, email: str = Depends(revisor)) -> dic
 @app.get("/api/painel/cnpj/{cnpj}")
 async def painel_cnpj(cnpj: str, email: str = Depends(revisor)) -> dict:
     """Dados públicos do CNPJ (Receita Federal, via BrasilAPI) para a análise do relato."""
-    import httpx
-    async with httpx.AsyncClient(timeout=8, headers={"User-Agent": "farol-antigolpe/1.0"}) as client:
+    async with httpx.AsyncClient(timeout=8, headers={"User-Agent": USER_AGENT}) as client:
         estado, emp = await consultar_cnpj(client, so_digitos(cnpj))
     if estado != "ok":
         return {"estado": estado}
@@ -291,11 +291,10 @@ async def painel_varredura(email: str = Depends(revisor)) -> dict:
     global _varredura
     if _varredura and time.monotonic() - _varredura[0] < 3600:
         return {"materias": _varredura[1], "em_cache": True}
-    import httpx
     consulta = "golpe (boleto OR pix) sourcelang:portuguese"
     materias: list[dict] = []
     try:
-        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "farol-antigolpe/1.0"}) as client:
+        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": USER_AGENT}) as client:
             r = await client.get("https://api.gdeltproject.org/api/v2/doc/doc",
                                  params={"query": consulta, "mode": "artlist", "format": "json", "maxrecords": 15, "sort": "datedesc", "timespan": "3d"})
             if r.status_code != 200:  # a fonte limita a uma consulta a cada 5 segundos

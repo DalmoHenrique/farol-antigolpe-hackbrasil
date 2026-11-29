@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 import dados
 import pix as pixlib
+from config import USER_AGENT
 from consultas import consultar_banco, consultar_cnpj, parse_data_iso
 from boleto import decodificar, formatar_cnpj, so_digitos
 from privacidade import RE_LINHA, RE_NUMERAO, mascarar
@@ -222,7 +223,7 @@ async def conferir(pedido: Pedido, hoje: date | None = None) -> dict:
     tipo_codigo = identificar(pedido.codigo)
     if not tipo_codigo:
         return _invalido("Isso não parece um código Pix nem uma linha de boleto.")
-    async with httpx.AsyncClient(timeout=6, headers={"User-Agent": "farol-antigolpe/1.0"}) as client:
+    async with httpx.AsyncClient(timeout=6, headers={"User-Agent": USER_AGENT}) as client:
         if tipo_codigo == "pix":
             return await _conferir_pix(client, pedido, hoje)
         return await _conferir_boleto(client, pedido, hoje)

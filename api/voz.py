@@ -12,7 +12,8 @@ import os
 
 import httpx
 
-PROJETO = os.environ.get("GOOGLE_CLOUD_PROJECT", "project-5ad7775d-4962-452d-a49")
+from config import PROJETO
+
 URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
 # Chirp 3 HD: voz gerada por IA, bem mais natural que as anteriores. Lista: GET /v1/voices?languageCode=pt-BR
 VOZ = os.environ.get("FAROL_VOZ", "pt-BR-Chirp3-HD-Aoede")

@@ -9,7 +9,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-PROJETO = "project-5ad7775d-4962-452d-a49"
+from config import PROJETO
+
 URL = f"https://firestore.googleapis.com/v1/projects/{PROJETO}/databases/(default)/documents"
 
 

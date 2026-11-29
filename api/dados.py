@@ -13,6 +13,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from config import PROJETO
+
 log = logging.getLogger("dados")
 BASE_INICIAL = json.loads((Path(__file__).parent / "dados_iniciais.json").read_text(encoding="utf-8"))
 DIAS_GUARDA_RELATO = 90
@@ -32,7 +34,7 @@ def _firestore():
     if _db is None:
         try:
             from google.cloud import firestore
-            _db = firestore.Client(project=os.environ.get("GOOGLE_CLOUD_PROJECT", "project-5ad7775d-4962-452d-a49"))
+            _db = firestore.Client(project=PROJETO)
         except Exception:  # noqa: BLE001 - sem credencial local: segue em memória
             log.warning("Firestore indisponível; usando a base em memória")
             USAR_FIRESTORE = False
