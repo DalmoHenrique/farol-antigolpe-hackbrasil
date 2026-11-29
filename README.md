@@ -6,11 +6,17 @@ Projeto do [Hack Brasil 2026](https://hackbrasil.com/), trilha **Cibersegurança
 
 **No ar:** https://project-5ad7775d-4962-452d-a49.web.app
 
+![Tela inicial do farol antigolpe](docs/imagens/farol-computador.png)
+
 ---
 
 ## O problema
 
 Golpe com boleto e Pix falso é dos mais comuns no Brasil. A pessoa recebe uma cobrança que parece de verdade, com logo, nome da empresa e valor certinho, e só descobre depois de pagar. Na hora de decidir, ela não tem a quem perguntar.
+
+- Mais de **24 milhões de pessoas** caíram em golpes com Pix e boleto em um ano, com prejuízo de quase **R$ 29 bilhões** (Datafolha e Fórum Brasileiro de Segurança Pública, jul/2024 a jun/2025, via [InfoMoney](https://www.infomoney.com.br/?p=2564287)).
+- Só os golpes via Pix tiraram **R$ 2,7 bilhões** do sistema bancário em 2024, 43% a mais que em 2023 (Febraban, via [Estado de Minas](https://www.em.com.br/mundo-corporativo/2026/07/amp/7471760-fenasbac-e-gasa-lancam-estudo-sobre-golpes-digitais.html)).
+- **65% dos golpes com Pix** caem em contas de empresa, e não de pessoa física ([Finsiders Brasil](https://finsidersbrasil.com.br/estudos-e-relatorios/cresce-uso-de-contas-pj-em-golpes-com-pix-devolucao-de-dinheiro-cai/)). Por isso conferir só se "o nome parece de empresa" já não protege ninguém.
 
 ## O que o farol faz
 
@@ -28,9 +34,14 @@ Também tem:
 - **Assistente** por texto e por voz, para dúvidas sobre golpes.
 - **Painel interno**, onde a equipe revisa os relatos. Nenhum caso entra na base sem a decisão de uma pessoa.
 
-Para testar sem usar uma cobrança de verdade, há dois prints fictícios no site:
-[conta de luz](https://project-5ad7775d-4962-452d-a49.web.app/exemplos/print-conta-de-luz.png) e
-[Pix](https://project-5ad7775d-4962-452d-a49.web.app/exemplos/print-pix.png).
+## Como testar
+
+O site abre sem cadastro nem login. Para não precisar de uma cobrança de verdade, use um destes prints fictícios em "Pagar alguma coisa":
+
+- [conta de luz com boleto](https://project-5ad7775d-4962-452d-a49.web.app/exemplos/print-conta-de-luz.png)
+- [cobrança com Pix](https://project-5ad7775d-4962-452d-a49.web.app/exemplos/print-pix.png)
+
+O [painel interno](https://project-5ad7775d-4962-452d-a49.web.app/painel/) pede uma conta da equipe. O acesso para jurados foi enviado junto com a submissão.
 
 ## Como funciona por dentro
 
@@ -84,6 +95,12 @@ ESCUDO_FIRESTORE=0 python -m pytest tests -q       # testes, com dados em memór
 uvicorn main:app --reload --port 8080               # precisa de credenciais do Google Cloud
 ```
 
+No Windows (PowerShell), os testes rodam com:
+
+```powershell
+$env:ESCUDO_FIRESTORE = "0"; python -m pytest tests -q
+```
+
 **Site**
 
 ```bash
@@ -122,3 +139,5 @@ Time **JRND**, "Tecnologia que transforma jornadas".
 ## Licença
 
 Código aberto sob a licença [MIT](LICENSE): pode usar, copiar e modificar, desde que mantenha o aviso de copyright.
+
+As bibliotecas e fontes de terceiros copiadas para `public/` seguem as licenças delas. A lista, com a origem de cada uma, está em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
