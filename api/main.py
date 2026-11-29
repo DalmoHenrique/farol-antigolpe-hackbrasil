@@ -75,7 +75,7 @@ def saude() -> dict:
 
 # ---------------------------------------------------------------- verificar pelo código
 class Leitura(BaseModel):
-    texto: str = Field(default="", max_length=6000)
+    texto: str = Field(default="", max_length=20000)  # um PDF de fatura com várias páginas
     codigos: list[str] = Field(default_factory=list, max_length=4)
 
 
