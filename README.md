@@ -73,9 +73,9 @@ api/                 back-end (FastAPI, Cloud Run)
   main.py            rotas da API
   tests/             testes e amostras fictícias
 public/              site (Firebase Hosting)
-  app.js             jornada, textos finais e leitura no aparelho
-  telas.js           telas geradas a partir do protótipo
-tools/               gerador das telas e servidor local
+  app.js             telas, jornada e leitura no aparelho
+  app.css            estilos do design system (Figma)
+tools/               servidor local
 docs/                protótipos, identidade visual e versões anteriores
 infra/               Terraform do acesso do GitHub ao Google Cloud
 .github/workflows/   CI e deploy automático
@@ -105,7 +105,7 @@ python tools/servidor_local.py                                    # serve public
 FAROL_API=http://127.0.0.1:8080 python tools/servidor_local.py    # ou para a API local
 ```
 
-Se o protótipo mudar, as telas são geradas de novo com `python tools/gerar_telas.py`.
+O layout segue o design system do time no Figma: 390 px no celular e 1440 px no computador, com a troca em 960 px.
 
 ## Deploy
 
