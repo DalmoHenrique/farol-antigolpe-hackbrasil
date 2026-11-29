@@ -71,7 +71,10 @@ def revisor(authorization: str = Header(default="")) -> str:
 
 
 @app.get("/api/saude")
-def saude() -> dict:
+def saude(request: Request) -> dict:
+    # Diagnóstico temporário: mostra como o IP chega pelo Firebase Hosting. Só registra com o marcador.
+    if request.headers.get("x-farol-diagnostico") == "cabecalho-ip":
+        log.warning("diagnostico-ip xff=%r", request.headers.get("x-forwarded-for"))
     return {"status": "ok"}
 
 
