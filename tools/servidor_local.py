@@ -1,16 +1,18 @@
 """Servidor local para desenvolver o site: serve public/ e repassa /api/** para a API no ar.
 
 Uso: python tools/servidor_local.py [porta]   (padrão: 8766)
+Para usar uma API local: FAROL_API=http://127.0.0.1:8080 python tools/servidor_local.py
 """
 from __future__ import annotations
 
+import os
 import sys
 import urllib.error
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-API = "https://boleto-api-959305989499.us-central1.run.app"
+API = os.environ.get("FAROL_API", "https://boleto-api-959305989499.us-central1.run.app")
 PUBLICO = str(Path(__file__).resolve().parent.parent / "public")
 
 

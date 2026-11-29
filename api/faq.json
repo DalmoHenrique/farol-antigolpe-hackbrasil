@@ -1,0 +1,40 @@
+{
+  "_sobre": "Perguntas da FAQ, escritas pela equipe. Fatos do MED checados em 29/11/2026 em notícias sobre as regras do Banco Central; conferir na norma antes de mudar.",
+  "perguntas": [
+    {
+      "id": "devolucao-pix",
+      "pergunta": "Como pedir a devolução de um Pix?",
+      "resposta": "Procure o seu banco e peça o Mecanismo Especial de Devolução, o MED. Dá para pedir pelo app do banco, na área do Pix, ou pelos canais de atendimento. O prazo é de até 80 dias depois do Pix.\n\nO banco abre uma análise e pode devolver o dinheiro se ainda houver saldo na conta de quem recebeu ou nas contas para onde ele foi. Por isso a pressa importa.",
+      "fonte": "Banco Central",
+      "revisado": "29/11/2026"
+    },
+    {
+      "id": "boleto-falso",
+      "pergunta": "Paguei um boleto falso. E agora?",
+      "resposta": "Avise o seu banco o quanto antes e peça a contestação do pagamento. O boleto não tem o mesmo mecanismo de devolução do Pix, então a resposta depende da análise do banco.\n\nGuarde o boleto, o comprovante e as mensagens. Registre um boletim de ocorrência e avise a empresa verdadeira, que continua esperando o pagamento da conta real.",
+      "fonte": "orientação geral de bancos e da Febraban",
+      "revisado": "29/11/2026"
+    },
+    {
+      "id": "prazo",
+      "pergunta": "Quanto tempo tenho para pedir a devolução?",
+      "resposta": "O pedido de devolução pelo MED pode ser feito em até 80 dias depois do Pix. Como o valor só volta se ainda houver saldo na conta de quem recebeu ou nas contas para onde ele foi, o melhor é pedir no mesmo dia.\n\nPeça pelo app do banco ou pelos canais de atendimento e anote o protocolo.",
+      "fonte": "Banco Central",
+      "revisado": "29/11/2026"
+    },
+    {
+      "id": "banco-obrigado",
+      "pergunta": "O banco é obrigado a devolver?",
+      "resposta": "Não em todos os casos. O banco é obrigado a analisar o pedido, e a devolução depende dessa análise e de ainda haver saldo na conta de quem recebeu ou nas contas para onde o dinheiro foi.\n\nSe o pedido for negado, peça o motivo por escrito e o protocolo. Com eles você pode reclamar na ouvidoria do banco, no Banco Central e no Procon.",
+      "fonte": "regras do Pix, Banco Central",
+      "revisado": "29/11/2026"
+    },
+    {
+      "id": "boletim",
+      "pergunta": "Preciso fazer boletim de ocorrência?",
+      "resposta": "Sim, vale fazer. O banco pode pedir o número do boletim, e ele registra o caso para a polícia investigar.\n\nA maioria dos estados tem delegacia online. Conte o que aconteceu em ordem, com datas, valores e por onde o contato chegou.",
+      "fonte": "orientação geral das Polícias Civis",
+      "revisado": "29/11/2026"
+    }
+  ]
+}

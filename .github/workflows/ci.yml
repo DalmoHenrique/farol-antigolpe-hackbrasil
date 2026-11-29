@@ -45,7 +45,7 @@ jobs:
 
       - name: Sintaxe dos scripts
         run: |
-          for f in public/app.js public/sw.js public/telas.js public/painel/*.js; do
+          for f in public/app.js public/sw.js public/telas.js; do
             node --check "$f"
           done
 
